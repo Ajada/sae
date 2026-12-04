@@ -48,7 +48,9 @@ return [
         ],
         // O resultado do lote fica disponível por 30 dias após o processamento (Manual 7.6.13, retorno 605).
         'result_retention_days' => 30,
-        // Cadeia ICP-Brasil para validar o servidor (arquivo PEM). Obrigatório para o driver 'curl'.
+        // Cadeia do SERVIDOR HTTPS do eSocial (arquivo PEM). Obrigatório para o driver 'curl'. PR 9A: conforme comunicado
+        // oficial (11/12/2025, atualizado em 08/06/2026), Sectigo Public Server Authentication Root R4 + CA OV R36 desde
+        // 12/01/2026 na produção restrita. NÃO é a mesma cadeia do signatário dos retornos nem do certificado A1 do transmissor.
         'ca_bundle' => env('ESOCIAL_CA_BUNDLE'),
         'connect_timeout' => 15,
         'timeout' => 60,
@@ -111,7 +113,7 @@ return [
 
     // PR 8: confiança nos retornos oficiais (Manual v1.16, 8.6 e 9.10). NÃO há opção para dispensar a conferência:
     // aqui só se informa o MATERIAL de confiança. Sem ele, nenhum aceite vindo da rede é tratado como oficial.
-    //  - trust_bundle: PEM com a raiz ICP-Brasil e as ACs intermediárias, obtidos de fonte oficial (ITI/acraiz);
+    //  - trust_bundle: PEM com as âncoras do SIGNATÁRIO XML dos retornos, de fonte oficial (não presumir que é a cadeia HTTPS);
     //  - signer_cnpjs: CNPJ(s) do titular do certificado que assina os retornos, confirmados em fonte oficial
     //    (o Manual não os informa).
     'returns' => [

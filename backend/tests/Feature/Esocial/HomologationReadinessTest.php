@@ -55,7 +55,10 @@ class HomologationReadinessTest extends TestCase
         $this->assertSame('not_verified', $items['employer']['status'], 'Cadastro no S.A.E não prova S-1000 no eSocial.');
         $this->assertSame('not_verified', $items['link']['status']);
         $this->assertSame(['ok', 'ok', 'ok'], [$items['event_state']['status'], $items['event_xml']['status'], $items['event_content']['status']]);
-        $this->assertSame(['pending', 'pending'], [$items['tls_chain']['status'], $items['return_trust']['status']]);
+        $this->assertSame(['pending', 'pending', 'pending'], [$items['tls_chain']['status'], $items['return_trust_bundle']['status'], $items['return_signer_identity']['status']]);
+        $this->assertSame('not_verified', $items['return_revocation']['status']);
+        $this->assertSame(['ok', 'ok', 'ok'], [$items['employer_cnpj']['status'], $items['aso_data']['status'], $items['event_employer']['status']]);
+        $this->assertNotEmpty($r->json('sources'));
         foreach (['transmit', 'query_official', 'enabled', 'restricted', 'release', 'driver'] as $blocked) {
             $this->assertSame('blocked', $items[$blocked]['status'], $blocked);
         }
@@ -108,5 +111,44 @@ class HomologationReadinessTest extends TestCase
             ->doesntExpectOutputToContain(self::FAKE_PASSWORD)
             ->assertExitCode(0);
         $this->artisan('sae:esocial-homologation-check', ['managed_company' => 'inexistente'])->assertExitCode(2);
+    }
+    /** Certificado fictício autoassinado com o CN informado (só o NOME é conferido pelo diagnóstico). */
+    private function pemWithCn(string $cn): string
+    {
+        $cnf = sys_get_temp_dir().DIRECTORY_SEPARATOR.'sae-pr9a-'.getmypid().'.cnf';
+        file_put_contents($cnf, "[ req ]
+distinguished_name = dn
+[ dn ]
+");
+        $opts = ['config' => $cnf, 'private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA, 'digest_alg' => 'sha256'];
+        $key = openssl_pkey_new($opts);
+        openssl_x509_export(openssl_csr_sign(openssl_csr_new(['commonName' => $cn], $key, $opts), null, $key, 30, $opts), $pem);
+
+        return $pem;
+    }
+
+    public function test_tls_server_chain_return_signer_and_transmitter_are_distinct_materials(): void
+    {
+        $this->authorizeOwnCertificate($this->a);
+        $icp = tempnam(sys_get_temp_dir(), 'icp');
+        file_put_contents($icp, $this->pemWithCn('Autoridade Certificadora do SERPRO RFB SSL'));
+        config(['esocial.transmission.ca_bundle' => $icp]);
+        $items = $this->items($this->getJson($this->url('-readiness')));
+        $this->assertSame('pending', $items['tls_chain']['status'], 'Cadeia antiga do Manual 9.10 não é a do comunicado Sectigo.');
+        $this->assertStringContainsString('Sectigo Public Server Authentication Root R4', $items['tls_chain']['detail']);
+
+        $sectigo = tempnam(sys_get_temp_dir(), 'sec');
+        file_put_contents($sectigo, $this->pemWithCn('Sectigo Public Server Authentication Root R4').$this->pemWithCn('Sectigo Public Server Authentication CA OV R36'));
+        config(['esocial.transmission.ca_bundle' => $sectigo, 'esocial.returns.trust_bundle' => $sectigo, 'esocial.returns.signer_cnpjs' => '11222333000181']);
+        $r = $this->getJson($this->url('-readiness'));
+        $items = $this->items($r);
+        $this->assertSame('ok', $items['tls_chain']['status']);
+        $this->assertSame('pending', $items['chains_not_equivalent']['status'], 'Mesmo arquivo para HTTPS e retornos é sinalizado.');
+        $this->assertSame('declared', $items['return_signer_identity']['status'], 'CNPJ configurado não é tratado como verificado.');
+        $this->assertSame('not_verified', $items['return_revocation']['status']);
+        $this->assertSame(['credential', 'tls_server', 'return_signer'], [$items['certificate']['group'], $items['tls_chain']['group'], $items['return_trust_bundle']['group']]);
+        $this->assertFalse($r->json('ready'));
+        @unlink($icp);
+        @unlink($sectigo);
     }
 }

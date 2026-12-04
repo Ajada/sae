@@ -4,7 +4,7 @@ namespace App\Services\Esocial\Transmission;
 
 /**
  * Resultado da conferência de um RetornoEvento assinado (PR 8). Duas dimensões SEPARADAS:
- *  - integrity: o XML não foi alterado depois de assinado (valid | missing | invalid | unsupported_algorithm | unsafe_structure);
+ *  - integrity: o XML não foi alterado depois de assinado (valid | missing | invalid | unsupported_algorithm | unsupported_transforms | unsafe_structure);
  *  - trust: quem assinou é o signatário oficial esperado, com cadeia até uma âncora configurada
  *    (trusted | no_trust_material | untrusted_chain | signer_not_end_entity | signer_key_usage | signer_expired |
  *     signer_identity_mismatch | not_evaluated).

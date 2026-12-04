@@ -7,7 +7,9 @@ use App\Models\EsocialEvent;
 use App\Models\EsocialHomologationDeclaration;
 use App\Models\ManagedCompany;
 use App\Services\Credentials\TransmissionCredentialResolver;
+use App\Services\Esocial\S2220\AsoS2220ReadinessService;
 use App\Services\Esocial\S2220\S2220XmlGenerator;
+use App\Services\Esocial\Support\Documents;
 use App\Services\Esocial\Signature\EventSignatureVerifier;
 use App\Services\Esocial\Transmission\EventContentIntegrity;
 use App\Services\Esocial\Transmission\SignedEventStorage;
@@ -27,12 +29,30 @@ use Throwable;
  */
 final class HomologationReadiness
 {
+    /** Comunicado oficial do eSocial (gov.br, publicado em 11/12/2025, atualizado em 08/06/2026). */
+    public const SECTIGO_ROOT = 'Sectigo Public Server Authentication Root R4';
+    public const SECTIGO_CA = 'Sectigo Public Server Authentication CA OV R36';
+
+    public const SOURCES = [
+        ['title' => 'Atualização de certificado do eSocial para um novo padrão de segurança (comunicado)',
+            'url' => 'https://www.gov.br/esocial/pt-br/noticias/atualizacao-de-certificado-do-esocial-para-um-novo-padrao-de-seguranca',
+            'dates' => 'Publicado em 11/12/2025; atualizado em 08/06/2026; consultado em 04/12/2026'],
+        ['title' => 'Manual de Orientação do Desenvolvedor v1.16 (seções 6.7, 6.8, 8.6, 9.10)',
+            'url' => 'https://www.gov.br/esocial/pt-br/documentacao-tecnica/documentacao-tecnica', 'dates' => 'Versão de ago/2026; baixado em 04/12/2026'],
+        ['title' => 'Orientações sobre assinatura digital e procuração eletrônica',
+            'url' => 'https://www.gov.br/esocial/pt-br/acesso-ao-sistema/orientacoes-assinatura-digital-e-procuracao-eletronica',
+            'dates' => 'Publicado em 16/10/2017; atualizado em 25/06/2020; consultado em 04/12/2026'],
+        ['title' => 'Ambiente de Produção Restrita', 'url' => 'https://www.gov.br/esocial/pt-br/acesso-ao-sistema/ambiente-de-producao-restrita',
+            'dates' => 'Sem data na página; consultado em 04/12/2026'],
+    ];
+
     public function __construct(
         private readonly TransmissionCredentialResolver $resolver,
         private readonly SignedEventStorage $storage,
         private readonly EventSignatureVerifier $verifier,
         private readonly EventContentIntegrity $integrity,
         private readonly EsocialPermissions $permissions,
+        private readonly AsoS2220ReadinessService $asoReadiness,
     ) {
     }
 
@@ -48,28 +68,52 @@ final class HomologationReadiness
         if ($resolution['usable']) {
             $cert = $resolution['certificate'];
             $days = (int) floor(now()->diffInDays($cert->valid_until, false));
-            $add('credential', 'certificate', $cert->certificate_type === 'A1' ? 'ok' : 'pending', 'Certificado A1 ativo e autorizado',
+            $add('credential', 'certificate', $cert->certificate_type === 'A1' ? 'ok' : 'pending', 'Certificado A1 do transmissor (mTLS e assinatura do evento)',
                 "{$cert->label} · válido até {$cert->valid_until->toDateString()} ({$days} dias) · autorização ".($resolution['authorization']->usage_type === 'own' ? 'de uso próprio' : 'por representação').'.');
             $add('credential', 'certificate_issuer', $cert->icp_brasil_hint ? 'not_verified' : 'pending', 'Emissor ICP-Brasil',
                 $cert->icp_brasil_hint ? 'O nome do emissor indica ICP-Brasil (indício local; a cadeia do certificado do cliente não é validada pelo S.A.E).'
                     : 'O emissor não parece ICP-Brasil: o eSocial recusa certificados fora da ICP-Brasil.');
+            if ($resolution['authorization']->usage_type !== 'own') {
+                $add('credential', 'power_of_attorney', 'not_verified', 'Procuração eletrônica (representação)',
+                    'O transmissor age em nome do empregador: a procuração eletrônica no e-CAC não é verificada pelo S.A.E (o eSocial rejeita o evento sem ela).');
+            }
             if ($days < 30) {
                 $add('credential', 'certificate_expiry', 'pending', 'Validade do certificado', 'Certificado vence em menos de 30 dias.');
             }
         } else {
-            $add('credential', 'certificate', 'pending', 'Certificado A1 ativo e autorizado',
+            $add('credential', 'certificate', 'pending', 'Certificado A1 do transmissor (mTLS e assinatura do evento)',
                 $resolution['reasons'][0]['message'] ?? 'Sem certificado autorizado para esta empresa.');
         }
 
-        // 2) Material de confiança
+        // 2) PR 9A — TRÊS materiais distintos, nunca presumidos equivalentes:
+        //    a) certificado A1 do transmissor (mTLS + assinatura do evento): grupo "credential", acima;
+        //    b) cadeia do SERVIDOR HTTPS do eSocial (ESOCIAL_CA_BUNDLE);
+        //    c) âncoras e identidade do SIGNATÁRIO XML dos retornos (ESOCIAL_RETURN_TRUST_BUNDLE / _SIGNER_CNPJS).
         $tls = (string) config('esocial.transmission.ca_bundle');
-        $add('trust', 'tls_chain', $this->pemReadable($tls) ? 'ok' : 'pending', 'Cadeia ICP-Brasil para TLS (ESOCIAL_CA_BUNDLE)',
-            $this->pemReadable($tls) ? 'Arquivo configurado e legível.' : 'Configure o PEM com a cadeia do Manual 9.10 (Raiz ICP-Brasil v2, AC RFB v3, AC SERPRO RFB SSL), obtida no site oficial do ITI.');
+        $tlsNames = $this->subjects($tls);
+        $hasSectigoRoot = in_array(self::SECTIGO_ROOT, $tlsNames, true);
+        $hasSectigoCa = in_array(self::SECTIGO_CA, $tlsNames, true);
+        $add('tls_server', 'tls_chain', $hasSectigoRoot ? 'ok' : 'pending', 'Cadeia do servidor HTTPS do eSocial (ESOCIAL_CA_BUNDLE)', match (true) {
+            $tlsNames === [] => 'Não configurada. Conforme comunicado oficial do eSocial (publicado em 11/12/2025, atualizado em 08/06/2026), os serviços usam certificados Sectigo desde 12/01/2026 na produção restrita: "'.self::SECTIGO_ROOT.'" e "'.self::SECTIGO_CA.'". Obtenha-os em fonte oficial.',
+            ! $hasSectigoRoot => 'O arquivo não contém a raiz "'.self::SECTIGO_ROOT.'". A cadeia ICP-Brasil/SERPRO SSL do Manual v1.16 (seção 9.10) não corresponde ao comunicado de 11/12/2025 sobre HTTPS.',
+            default => 'Raiz Sectigo presente'.($hasSectigoCa ? ' e AC intermediária "'.self::SECTIGO_CA.'" presente.' : '; AC intermediária "'.self::SECTIGO_CA.'" ausente (normalmente enviada pelo servidor).').' Validação de cadeia e de nome do servidor permanecem obrigatórias.',
+        });
+
         $returns = (string) config('esocial.returns.trust_bundle');
         $signers = trim((string) config('esocial.returns.signer_cnpjs'));
-        $add('trust', 'return_trust', $this->pemReadable($returns) && $signers !== '' ? 'ok' : 'pending', 'Confiança nos retornos assinados',
-            $this->pemReadable($returns) && $signers !== '' ? 'Âncoras e CNPJ(s) do signatário configurados.'
-                : 'Configure ESOCIAL_RETURN_TRUST_BUNDLE e ESOCIAL_RETURN_SIGNER_CNPJS a partir de fonte oficial. Sem isso, nenhum aceite será tratado como oficial.');
+        $add('return_signer', 'return_trust_bundle', $this->subjects($returns) !== [] ? 'ok' : 'pending', 'Âncoras do signatário dos retornos (ESOCIAL_RETURN_TRUST_BUNDLE)',
+            $this->subjects($returns) !== [] ? 'Arquivo configurado com '.count($this->subjects($returns)).' certificado(s).'
+                : 'Não configurado. Sem âncoras, nenhum aceite vindo da rede é tratado como oficial.');
+        $add('return_signer', 'return_signer_identity', $signers === '' ? 'pending' : 'declared', 'Identidade (CNPJ) do signatário dos retornos', $signers === ''
+            ? 'Pendente: nenhuma fonte oficial consultada identifica o titular do certificado que assina os retornos (Manual v1.16 seções 8.6/9.10; comunicado de 11/12/2025; páginas "Orientações sobre assinatura digital" e "Produção Restrita"). Confirmar com o eSocial antes de configurar.'
+            : 'Configurado pelo responsável ('.$signers.'); a origem oficial dessa informação deve estar registrada.');
+        if ($tls !== '' && $returns !== '' && is_readable($tls) && is_readable($returns)
+            && (realpath($tls) === realpath($returns) || hash_file('sha256', $tls) === hash_file('sha256', $returns))) {
+            $add('return_signer', 'chains_not_equivalent', 'pending', 'Cadeias distintas',
+                'ESOCIAL_CA_BUNDLE (servidor HTTPS) e ESOCIAL_RETURN_TRUST_BUNDLE (signatário XML) apontam para o mesmo conteúdo. Não presuma que as cadeias são equivalentes: confirme cada uma em fonte oficial.');
+        }
+        $add('return_signer', 'return_revocation', 'not_verified', 'Revogação do certificado signatário (LCR/OCSP)',
+            'Não verificada: exige obter LCR/OCSP pela rede (não autorizado) e uma ferramenta capaz de processar LCR (o OpenSSL do PHP não processa). Só integridade, cadeia, validade, tipo e CNPJ são conferidos localmente.');
 
         // 3) Cadastros no eSocial — somente declarados (nunca inferidos do cadastro no S.A.E)
         $employerDecl = $this->declaration($company, EsocialHomologationDeclaration::EMPLOYER, null);
@@ -83,7 +127,17 @@ final class HomologationReadiness
                     : 'Não verificado. O vínculo cadastrado no S.A.E não prova que o evento de admissão foi aceito.');
         }
 
-        // 4) Evento
+        // 4) PR 9A — dados do teste: empresa, ASO e evento
+        $cnpj = preg_replace('/\D/', '', (string) $company->cnpj);
+        $add('operation', 'employer_cnpj', Documents::isValidCnpj($cnpj) ? 'ok' : 'pending', 'Empresa gerenciada e CNPJ',
+            Documents::isValidCnpj($cnpj) ? 'CNPJ válido (dígitos verificadores). Existência na produção restrita: ver S-1000.' : 'CNPJ inválido ou ausente no cadastro da empresa.');
+        if ($aso) {
+            $ready = $this->asoReadiness->evaluate($aso)['status'] === AsoS2220ReadinessService::READY;
+            $add('operation', 'aso_data', $ready ? 'ok' : 'pending', 'ASO de teste e dados do S-2220',
+                $ready ? 'Dados completos e válidos localmente (leiaute e XSD).' : 'Dados do S-2220 incompletos ou bloqueados.');
+        }
+
+        // 4.1) Evento
         if ($aso) {
             $this->eventItems($aso, $add);
         } else {
@@ -117,6 +171,7 @@ final class HomologationReadiness
             'counts' => $counts,
             'items' => $items,
             'network_accessed' => false,
+            'sources' => self::SOURCES,
             'declarations' => EsocialHomologationDeclaration::with(['declaredBy:id,name', 'employmentLink:id,uuid'])
                 ->where('company_id', $company->company_id)->where('managed_company_id', $company->id)->whereNull('withdrawn_at')
                 ->orderByDesc('declared_at')->limit(20)->get()->map->toPublicArray()->values(),
@@ -138,6 +193,9 @@ final class HomologationReadiness
             default => ['blocked', 'Evento já enviado/processado (situação '.$event->status.'): prepare um evento de teste novo.'],
         };
         $add('event', 'event_state', $state[0], 'Situação do evento', $state[1]);
+        $root = substr(preg_replace('/\D/', '', (string) $aso->managedCompany?->cnpj), 0, 8);
+        $add('event', 'event_employer', $event->employer_nr_insc === $root ? 'ok' : 'pending', 'Empregador do evento',
+            $event->employer_nr_insc === $root ? 'ideEmpregador do evento corresponde ao CNPJ da empresa.' : 'ideEmpregador do evento não corresponde ao CNPJ atual da empresa.');
         try {
             $xml = $this->storage->read($event);
             $valid = $this->verifier->verify($xml, (string) config('esocial.xsd_path').DIRECTORY_SEPARATOR.S2220XmlGenerator::XSD_FILE,
@@ -159,8 +217,14 @@ final class HomologationReadiness
             ->when($linkId !== null, fn ($q) => $q->where('employment_link_id', $linkId))->orderByDesc('declared_at')->first();
     }
 
-    private function pemReadable(string $path): bool
+    /** CNs dos certificados de um PEM (somente leitura; certificados públicos). @return list<string> */
+    private function subjects(string $path): array
     {
-        return $path !== '' && is_readable($path) && str_contains((string) file_get_contents($path), 'BEGIN CERTIFICATE');
+        if ($path === '' || ! is_readable($path)) {
+            return [];
+        }
+        preg_match_all('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', (string) file_get_contents($path), $m);
+
+        return array_values(array_filter(array_map(fn ($pem) => (string) (openssl_x509_parse($pem)['subject']['CN'] ?? ''), $m[0])));
     }
 }

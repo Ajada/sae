@@ -16,7 +16,8 @@ const loading = ref(false)
 const error = ref('')
 const result = ref(null)
 const dialog = reactive({ open: false, kind: '', loading: false, error: '' })
-const GROUPS = { credential: 'Credencial', trust: 'Material de confiança', registration: 'Cadastros na produção restrita',
+const GROUPS = { credential: 'Certificado A1 do transmissor (mTLS e assinatura do evento)', tls_server: 'Servidor HTTPS do eSocial (cadeia TLS)',
+  return_signer: 'Signatário XML dos retornos', operation: 'Dados do teste', registration: 'Cadastros na produção restrita',
   event: 'Evento de teste', tls: 'Comunicação TLS', permissions: 'Permissões', blocks: 'Bloqueios' }
 const STATUS = {
   ok: { text: 'Conferido', icon: PhCheckCircle, cls: 'text-app-success' },
@@ -87,6 +88,9 @@ async function withdraw(uuid) { try { await service().withdraw(uuid); await load
             </li>
           </ul>
         </div>
+        <details v-if="result.sources?.length" class="text-app-muted"><summary class="cursor-pointer font-bold">Fontes oficiais consultadas</summary>
+          <ul class="mt-1 space-y-1"><li v-for="src in result.sources" :key="src.url"><span class="text-app-text">{{ src.title }}</span> — {{ src.dates }}<span class="block break-all">{{ src.url }}</span></li></ul></details>
+        <p class="text-app-muted">As três cadeias (servidor HTTPS, signatário dos retornos e certificado do transmissor) são distintas e nunca presumidas equivalentes.</p>
         <div class="flex justify-end"><button type="button" class="hr-button" :disabled="loading" @click="load">Atualizar diagnóstico</button></div>
       </template>
     </div>

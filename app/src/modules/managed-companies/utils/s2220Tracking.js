@@ -57,6 +57,7 @@ const ERROR_TEXT = {
   no_transmitter_certificate: 'Sem certificado do transmissor', return_signature_missing: 'Retorno sem assinatura',
   return_signature_invalid: 'Assinatura do retorno inválida', return_signature_unsafe_structure: 'Assinatura do retorno com estrutura insegura',
   return_signature_unsupported_algorithm: 'Algoritmo de assinatura do retorno não aceito',
+  return_signature_unsupported_transforms: 'Transformações da assinatura do retorno fora do perfil oficial',
   return_trust_no_trust_material: 'Sem material de confiança configurado: aceite não confirmado como oficial',
   return_trust_untrusted_chain: 'Assinante do retorno fora da cadeia confiável', return_trust_signer_identity_mismatch: 'Assinante do retorno não é o signatário oficial esperado',
   return_trust_signer_not_end_entity: 'Retorno assinado por certificado de AC', return_trust_signer_expired: 'Certificado do assinante fora da validade', lote_not_found_or_expired: 'Lote não localizado ou fora do prazo de 30 dias',

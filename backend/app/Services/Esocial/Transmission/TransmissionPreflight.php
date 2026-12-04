@@ -91,7 +91,7 @@ final class TransmissionPreflight
 
         $configOk = (bool) config('esocial.transmission.enabled') && (bool) config('esocial.transmission.restricted_enabled')
             && config('esocial.transmission.driver') === 'curl' && (string) config('esocial.transmission.ca_bundle') !== '';
-        $add('configuration', $configOk, 'Comunicação habilitada', 'Transmissão, produção restrita, driver de rede e cadeia ICP-Brasil precisam estar configurados.');
+        $add('configuration', $configOk, 'Comunicação habilitada', 'Transmissão, produção restrita, driver de rede e cadeia do servidor HTTPS precisam estar configurados.');
 
         $add('release', self::REAL_TRANSMISSION_RELEASED, 'Liberação desta versão', 'A transmissão real não está disponível nesta versão do S.A.E.');
 

@@ -103,15 +103,18 @@ class S2220ReturnTrustTest extends TestCase
         $digestAlg = $o['digest'] ?? 'http://www.w3.org/2001/04/xmlenc#sha256';
         $digest = base64_encode(hash($digestAlg === 'http://www.w3.org/2000/09/xmldsig#sha1' ? 'sha1' : 'sha256', $target->C14N(), true));
         $transforms = $o['transforms'] ?? '<Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/><Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>';
-        $si = '<SignedInfo xmlns="'.self::DS.'"><CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>'
+        $si = '<SignedInfo xmlns="'.self::DS.'"><CanonicalizationMethod Algorithm="'.($o['c14n'] ?? 'http://www.w3.org/TR/2001/REC-xml-c14n-20010315').'"/>'
             .'<SignatureMethod Algorithm="'.($o['sigalg'] ?? 'http://www.w3.org/2001/04/xmldsig-more#rsa-sha256').'"/><Reference URI="'.$uri.'"><Transforms>'
-            .$transforms.'</Transforms><DigestMethod Algorithm="'.$digestAlg.'"/><DigestValue>'.$digest.'</DigestValue></Reference></SignedInfo>';
+            .$transforms.'</Transforms>'.($o['no_transforms'] ?? false ? '' : '').'<DigestMethod Algorithm="'.$digestAlg.'"/><DigestValue>'.$digest.'</DigestValue></Reference></SignedInfo>';
         $siDoc = new DOMDocument;
         $siDoc->loadXML($si);
         openssl_sign($siDoc->documentElement->C14N(), $value, $signer[1], OPENSSL_ALGO_SHA256);
         $cert = preg_replace('/-----[^-]+-----|\s+/', '', $signer[0]);
+        if ($o['no_transforms'] ?? false) {
+            $si = str_replace('<Transforms></Transforms>', '', $si);
+        }
         $sig = '<Signature xmlns="'.self::DS.'">'.$si.'<SignatureValue>'.base64_encode($value).'</SignatureValue><KeyInfo>'
-            .($o['keyinfo_extra'] ?? '').'<X509Data><X509Certificate>'.$cert.'</X509Certificate></X509Data></KeyInfo></Signature>';
+            .($o['keyinfo_extra'] ?? '').'<X509Data><X509Certificate>'.$cert.'</X509Certificate>'.($o['x509_extra'] ?? '').'</X509Data></KeyInfo></Signature>';
         $body = trim(preg_replace('/^<\?xml[^>]*>\s*/', '', $doc->saveXML()));
 
         return preg_replace('#</eSocial>$#', $sig.($o['after_signature'] ?? '').'</eSocial>', $body);
@@ -163,7 +166,7 @@ class S2220ReturnTrustTest extends TestCase
             'referência a outro Id' => [$this->sign($this->retorno('ID2'), $ok, ['uri' => '#ID2']), 'unsafe_structure'],
             'Id duplicado (wrapping)' => [$this->sign(str_replace('<recibo>', '<x Id="ID1"/><recibo>', $this->retorno()), $ok), 'unsafe_structure'],
             'transformação XPath' => [$this->sign($this->retorno(), $ok, ['transforms' => '<Transform Algorithm="http://www.w3.org/TR/1999/REC-xpath-19991116"><XPath>1</XPath></Transform>']), 'unsafe_structure'],
-            'transformação desconhecida' => [$this->sign($this->retorno(), $ok, ['transforms' => '<Transform Algorithm="http://www.w3.org/TR/1999/REC-xslt-19991116"/>']), 'unsupported_algorithm'],
+            'transformação desconhecida' => [$this->sign($this->retorno(), $ok, ['transforms' => '<Transform Algorithm="http://www.w3.org/TR/1999/REC-xslt-19991116"/>']), 'unsupported_transforms'],
             'digest SHA-1' => [$this->sign($this->retorno(), $ok, ['digest' => 'http://www.w3.org/2000/09/xmldsig#sha1']), 'unsupported_algorithm'],
             'assinatura RSA-SHA1' => [$this->sign($this->retorno(), $ok, ['sigalg' => 'http://www.w3.org/2000/09/xmldsig#rsa-sha1']), 'unsupported_algorithm'],
             'KeyValue no KeyInfo' => [$this->sign($this->retorno(), $ok, ['keyinfo_extra' => '<KeyValue/>']), 'unsafe_structure'],
@@ -176,6 +179,39 @@ class S2220ReturnTrustTest extends TestCase
 
         $withDoctype = '<!DOCTYPE eSocial [<!ENTITY x "1">]>'.$this->sign($this->retorno(), $ok);
         $this->assertSame('unsafe_structure', $this->inspect($withDoctype)->integrity, 'DOCTYPE/entidades');
+    }
+
+    public function test_official_profile_transforms_are_required_exactly_in_order(): void
+    {
+        $this->trustRoot();
+        $ok = self::pki()['official'];
+        $env = '<Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>';
+        $c14 = '<Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>';
+        $cases = [
+            'sem elemento Transforms' => [['no_transforms' => true, 'transforms' => ''], 'unsupported_transforms'],
+            'Transforms vazio' => [['transforms' => ''], 'unsupported_transforms'],
+            'só enveloped' => [['transforms' => $env], 'unsupported_transforms'],
+            'só C14N (assinatura não pode ser removida implicitamente)' => [['transforms' => $c14], 'unsupported_transforms'],
+            'ordem invertida' => [['transforms' => $c14.$env], 'unsupported_transforms'],
+            'enveloped repetida' => [['transforms' => $env.$env.$c14], 'unsupported_transforms'],
+            'C14N repetida' => [['transforms' => $env.$c14.$c14], 'unsupported_transforms'],
+            'C14N exclusiva' => [['transforms' => $env.'<Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>'], 'unsupported_transforms'],
+            'transformação com parâmetro' => [['transforms' => $env.'<Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"><x/></Transform>'], 'unsafe_structure'],
+            'canonicalização com comentários' => [['c14n' => 'http://www.w3.org/TR/2001/REC-xml-c14n-20010315#WithComments'], 'unsupported_algorithm'],
+            'canonicalização exclusiva' => [['c14n' => 'http://www.w3.org/2001/10/xml-exc-c14n#'], 'unsupported_algorithm'],
+            'referência por Id (fora do perfil)' => [['uri' => '#ID1'], 'unsafe_structure'],
+            'dois certificados (não é EndCertOnly)' => [['x509_extra' => '<X509Certificate>AAAA</X509Certificate>'], 'unsafe_structure'],
+            'KeyName adicional' => [['keyinfo_extra' => '<KeyName>x</KeyName>'], 'unsafe_structure'],
+        ];
+        foreach ($cases as $name => [$opts, $expected]) {
+            $this->assertSame($expected, $this->inspect($this->sign($this->retorno(), $ok, $opts))->integrity, $name);
+        }
+        // Perfil correto segue íntegro e confiável; retornoEvento com Id diferente do esperado é recusado.
+        $this->assertSame(['valid', 'trusted'], $this->pair($this->inspect($this->sign($this->retorno(), $ok))));
+        $this->assertSame('unsafe_structure', $this->inspect($this->sign($this->retorno('ID9'), $ok))->integrity);
+        // Digest correto com SignatureValue de outra chave => inválida.
+        $forged = preg_replace('#<SignatureValue>[^<]+#', '<SignatureValue>'.base64_encode(str_repeat(" ", 256)), $this->sign($this->retorno(), $ok));
+        $this->assertSame('invalid', $this->inspect($forged)->integrity);
     }
 
     private function pair($r): array { return [$r->integrity, $r->trust]; }

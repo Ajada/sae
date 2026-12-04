@@ -38,6 +38,9 @@ final class ReturnSignatureVerifier
     private const RSA_SHA256 = 'http://www.w3.org/2001/04/xmldsig-more#rsa-sha256';
     private const SHA256 = 'http://www.w3.org/2001/04/xmlenc#sha256';
     private const ENVELOPED = 'http://www.w3.org/2000/09/xmldsig#enveloped-signature';
+    private const C14N_INCLUSIVE = 'http://www.w3.org/TR/2001/REC-xml-c14n-20010315';
+    /** Perfil oficial (Manual v1.16, 6.7): exatamente estas transformações, nesta ordem. */
+    private const PROFILE_TRANSFORMS = [self::ENVELOPED, self::C14N_INCLUSIVE];
 
     public function inspect(DOMDocument $doc, ?string $expectedId = null): ReturnSignatureResult
     {
@@ -90,59 +93,56 @@ final class ReturnSignatureVerifier
         /** @var DOMElement $ref */
         $ref = $refs->item(0);
         $digestAlg = $xp->query('ds:DigestMethod/@Algorithm', $ref)->item(0)?->nodeValue;
-        if (! isset(self::C14N[$c14nAlg]) || $sigAlg !== self::RSA_SHA256 || $digestAlg !== self::SHA256) {
+        // PR 9A: perfil oficial (Manual 6.7) — C14N 1.0 inclusiva sem comentários, RSA-SHA256, SHA-256.
+        if ($c14nAlg !== self::C14N_INCLUSIVE || $sigAlg !== self::RSA_SHA256 || $digestAlg !== self::SHA256) {
             return ['unsupported_algorithm', null];
         }
 
+        // PR 9A: transformações EXATAMENTE [enveloped-signature, C14N 1.0], nessa ordem, sem parâmetros.
+        // Ausentes, repetidas, fora de ordem ou inesperadas => recusa. A assinatura só é retirada do cálculo
+        // do digest porque o perfil declara e exige a transformação enveloped.
+        $transformsNodes = $xp->query('ds:Transforms', $ref);
+        if ($transformsNodes->length !== 1) {
+            return ['unsupported_transforms', null];
+        }
         $transforms = [];
-        foreach ($xp->query('ds:Transforms/ds:Transform', $ref) as $t) {
+        foreach ($xp->query('ds:Transforms/*', $ref) as $t) {
             /** @var DOMElement $t */
-            if ($t->childNodes->length > 0 && trim($t->textContent) !== '') {
-                return ['unsafe_structure', null]; // parâmetros (XPath/XSLT etc.) não são aceitos
+            if ($t->namespaceURI !== self::DS || $t->localName !== 'Transform' || $t->childNodes->length > 0) {
+                return ['unsafe_structure', null]; // parâmetros (XPath/XSLT etc.) ou elementos estranhos
             }
             $transforms[] = $t->getAttribute('Algorithm');
         }
-        $c14nTransforms = array_values(array_filter($transforms, fn ($a) => $a !== self::ENVELOPED));
-        if (count($transforms) > 2 || (array_count_values($transforms)[self::ENVELOPED] ?? 0) > 1 || count($c14nTransforms) > 1
-            || ($c14nTransforms !== [] && ! isset(self::C14N[$c14nTransforms[0]]))) {
-            return ['unsupported_algorithm', null];
+        if ($transforms !== self::PROFILE_TRANSFORMS) {
+            return ['unsupported_transforms', null];
         }
-        [$exclusive] = $c14nTransforms !== [] ? self::C14N[$c14nTransforms[0]] : [false];
 
-        // KeyInfo: somente X509Data/X509Certificate (sem KeyValue, RetrievalMethod etc.).
+        // KeyInfo (EndCertOnly): exatamente um X509Data com exatamente um X509Certificate.
         $keyInfoChildren = $xp->query('ds:KeyInfo/*', $sig);
-        $certs = $xp->query('ds:KeyInfo/ds:X509Data/ds:X509Certificate', $sig);
-        foreach ($keyInfoChildren as $child) {
-            if ($child->localName !== 'X509Data') {
+        $certs = $xp->query('ds:KeyInfo/ds:X509Data/*', $sig);
+        if ($keyInfoChildren->length !== 1 || $keyInfoChildren->item(0)->localName !== 'X509Data'
+            || $certs->length !== 1 || $certs->item(0)->localName !== 'X509Certificate') {
+            return ['unsafe_structure', null];
+        }
+
+        // Referência: documento inteiro (URI=""), como no perfil oficial. Referências a Ids ou externas são recusadas.
+        if (! $ref->hasAttribute('URI') || $ref->getAttribute('URI') !== '') {
+            return ['unsafe_structure', null];
+        }
+        if ($expectedId !== null) {
+            $evt = $root->firstElementChild;
+            if (! $evt instanceof DOMElement || $evt->localName !== 'retornoEvento' || $evt->getAttribute('Id') !== $expectedId) {
                 return ['unsafe_structure', null];
             }
         }
-        if ($certs->length < 1) {
-            return ['invalid', null];
-        }
-
-        // Referência: documento inteiro ou o retornoEvento esperado (filho direto da raiz).
-        $uri = $ref->getAttribute('URI');
         $copy = new DOMDocument;
         $copy->loadXML($doc->saveXML(), LIBXML_NONET);
         $cx = new DOMXPath($copy);
         $cx->registerNamespace('ds', self::DS);
         $copySig = $cx->query('/*/ds:Signature')->item(0);
-        $copySig->parentNode->removeChild($copySig);
-        if ($uri === '') {
-            $target = $copy->documentElement;
-        } elseif (preg_match('/^#([A-Za-z_][\w.-]*)$/', $uri, $m)) {
-            if ($expectedId !== null && $m[1] !== $expectedId) {
-                return ['unsafe_structure', null];
-            }
-            $nodes = $cx->query('/*/*[@Id="'.$m[1].'"]');
-            if ($nodes->length !== 1) {
-                return ['unsafe_structure', null];
-            }
-            $target = $nodes->item(0);
-        } else {
-            return ['unsafe_structure', null];
-        }
+        $copySig->parentNode->removeChild($copySig); // transformação enveloped (exigida acima)
+        $target = $copy->documentElement;
+        $exclusive = false;
 
         $digest = base64_encode(hash('sha256', $target->C14N($exclusive, false), true));
         $expected = preg_replace('/\s+/', '', (string) $xp->query('ds:DigestValue', $ref)->item(0)?->textContent);

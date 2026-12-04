@@ -14,7 +14,7 @@ use App\Services\Credentials\Exceptions\CredentialException;
  *  - certificado do cliente direto da memória: CURLOPT_SSLCERT_BLOB (tipo P12) + CURLOPT_KEYPASSWD, com o
  *    material entregue pelo DigitalCertificateVault::withPkcs12 (libcurl 8.4.0 + OpenSSL 3.0.11 verificados);
  *    nenhum PEM/chave em arquivo temporário;
- *  - servidor SEMPRE verificado: VERIFYPEER=true, VERIFYHOST=2, cadeia ICP-Brasil (esocial.transmission.ca_bundle),
+ *  - servidor SEMPRE verificado: VERIFYPEER=true, VERIFYHOST=2, cadeia do servidor HTTPS (esocial.transmission.ca_bundle; Sectigo desde 12/01/2026),
  *    TLS 1.2 ou superior, só HTTPS, sem redirecionamentos. Não existe opção para desligar essas verificações;
  *  - somente os endpoints oficiais configurados.
  */
@@ -71,7 +71,7 @@ final class CurlSoapTransport implements EsocialTransport
     {
         $ca = (string) config('esocial.transmission.ca_bundle');
         if ($ca === '' || ! is_readable($ca)) {
-            throw new TransportException(TransportException::BLOCKED, 'Cadeia ICP-Brasil (esocial.transmission.ca_bundle) não configurada.', 'ca_bundle_missing');
+            throw new TransportException(TransportException::BLOCKED, 'Cadeia do servidor HTTPS do eSocial (esocial.transmission.ca_bundle) não configurada.', 'ca_bundle_missing');
         }
 
         return [
