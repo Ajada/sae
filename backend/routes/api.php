@@ -21,6 +21,8 @@ use App\Http\Controllers\Api\AsoOperationsController;
 use App\Http\Controllers\Api\AsoSpreadsheetImportController;
 use App\Http\Controllers\Api\AsoS2220DataController;
 use App\Http\Controllers\Api\EsocialReferenceController;
+use App\Http\Controllers\Api\EsocialEventController;
+use App\Http\Controllers\Api\AsoCancellationController;
 use App\Http\Controllers\Api\DigitalCertificateController;
 use App\Http\Controllers\Api\TransmissionAuthorizationController;
 use App\Models\Employee;
@@ -99,12 +101,36 @@ Route::prefix('v1')->group(function () {
         Route::get('/aso-monitoring', [AsoOperationsController::class, 'report']);
         Route::get('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos', [AsoOperationsController::class, 'index']);
         Route::post('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos', [AsoOperationsController::class, 'store']);
+        // PR 7: cancelamento LÓGICO de ASO (sem exclusão física) e histórico de cancelamentos.
+        Route::get('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/cancelled',
+            [AsoCancellationController::class, 'index']);
+        Route::post('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/{aso}/cancel',
+            [AsoCancellationController::class, 'cancel'])->withTrashed()->middleware('throttle:20,1');
 
         // S-2220 (PR 2): dados complementares do ASO e prontidão. Sem transmissão.
         Route::get('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/{aso}/s2220',
             [AsoS2220DataController::class, 'show']);
         Route::put('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/{aso}/s2220',
             [AsoS2220DataController::class, 'update']);
+        // PR 4: conferência local da assinatura (sem transmissão; não retorna o XML).
+        Route::post('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/{aso}/s2220/signature-check',
+            [AsoS2220DataController::class, 'signatureCheck'])->middleware('throttle:20,1');
+        // PR 5: acompanhamento do evento (preparação e SIMULAÇÃO). Não há rota de transmissão real.
+        Route::get('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/{aso}/s2220/events',
+            [EsocialEventController::class, 'index']);
+        Route::post('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/{aso}/s2220/events/prepare',
+            [EsocialEventController::class, 'prepare'])->middleware('throttle:20,1');
+        Route::post('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/{aso}/s2220/events/{event}/simulate',
+            [EsocialEventController::class, 'simulate'])->middleware('throttle:30,1');
+        Route::post('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/{aso}/s2220/events/{event}/replace',
+            [EsocialEventController::class, 'replace'])->middleware('throttle:10,1');
+        Route::post('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/{aso}/s2220/events/{event}/simulate-query',
+            [EsocialEventController::class, 'simulateQuery'])->middleware('throttle:30,1');
+        // PR 7: conferência pré-envio e ação de envio controlada (execução real BLOQUEADA nesta versão).
+        Route::get('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/{aso}/s2220/events/{event}/transmission-check',
+            [EsocialEventController::class, 'transmissionCheck'])->middleware('throttle:30,1');
+        Route::post('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/{aso}/s2220/events/{event}/transmit',
+            [EsocialEventController::class, 'transmit'])->middleware('throttle:10,1');
         Route::get('/esocial/procedures', [EsocialReferenceController::class, 'procedures']);
         Route::get('/esocial/worker-categories', [EsocialReferenceController::class, 'workerCategories']);
 

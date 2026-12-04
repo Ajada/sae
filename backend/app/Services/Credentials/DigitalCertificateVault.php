@@ -201,36 +201,69 @@ final class DigitalCertificateVault
         return ['purged' => $purged, 'pending' => $pending, 'orphans' => $orphanCount];
     }
 
-    /** Apaga o arquivo de um certificado já inativo e limpa o caminho. Retorna false se ficou pendente. */
+    /**
+     * Apaga o arquivo de um certificado já inativo e limpa o caminho. Retorna false se ficou pendente.
+     * Relê o registro e recusa caminhos que pertençam a um certificado ATIVO (nunca apaga material em uso).
+     * Considera tanto exceções quanto retorno false do disco; arquivo já inexistente conta como concluído.
+     */
     private function purgeFile(DigitalCertificate $certificate): bool
     {
-        if ($certificate->status === DigitalCertificate::ACTIVE || $certificate->storage_path === null) {
+        $current = DigitalCertificate::whereKey($certificate->id)->first();
+        if (! $current || $current->status === DigitalCertificate::ACTIVE || $current->storage_path === null) {
+            return true;
+        }
+        if ($this->pathInUseByActive($current->storage_path)) {
+            Log::warning('certificate.purge_refused_active_path', ['certificate' => $current->uuid]);
+
+            return false;
+        }
+        if (! $this->deleteFromDisk($current->storage_path)) {
+            Log::warning('certificate.purge_pending', ['certificate' => $current->uuid]);
+
+            return false;
+        }
+        $current->forceFill(['storage_path' => null])->save();
+
+        return true;
+    }
+
+    /** Descarta arquivo de compensação (falha de transação) ou órfão. Nunca lança; nunca apaga arquivo de certificado ativo. */
+    private function discardFile(string $path, string $context): bool
+    {
+        if ($this->pathInUseByActive($path)) {
+            return false;
+        }
+        if ($this->deleteFromDisk($path)) {
+            return true;
+        }
+        Log::warning('certificate.orphan_file', ['context' => $context, 'file' => basename($path)]);
+
+        return false;
+    }
+
+    /** true somente se, ao final, o arquivo não existe (exclusão feita ou já ausente). Exceções viram false. */
+    private function deleteFromDisk(string $path): bool
+    {
+        $disk = $this->disk();
+        try {
+            $result = $disk->delete($path);
+        } catch (Throwable $e) {
+            Log::warning('certificate.storage_delete_error', ['file' => basename($path), 'error' => class_basename($e)]);
+            $result = false;
+        }
+        if ($result === true) {
             return true;
         }
         try {
-            $this->disk()->delete($certificate->storage_path); // arquivo inexistente = já removido (idempotente)
-            $certificate->forceFill(['storage_path' => null])->save();
-
-            return true;
-        } catch (Throwable $e) {
-            Log::warning('certificate.purge_pending', ['certificate' => $certificate->uuid, 'error' => class_basename($e)]);
-
+            return ! $disk->exists($path); // retorno false com arquivo ausente = já removido (idempotente)
+        } catch (Throwable) {
             return false;
         }
     }
 
-    /** Descarta arquivo de compensação (falha de transação) ou órfão. Nunca lança. */
-    private function discardFile(string $path, string $context): bool
+    private function pathInUseByActive(string $path): bool
     {
-        try {
-            $this->disk()->delete($path);
-
-            return true;
-        } catch (Throwable $e) {
-            Log::warning('certificate.orphan_file', ['context' => $context, 'file' => basename($path), 'error' => class_basename($e)]);
-
-            return false;
-        }
+        return DigitalCertificate::where('storage_path', $path)->where('status', DigitalCertificate::ACTIVE)->exists();
     }
 
     private function disk(): Filesystem
@@ -260,10 +293,18 @@ final class DigitalCertificateVault
         $uuid = (string) Str::uuid();
         $path = 'accounts/'.$companyId.'/'.$uuid.'.p12.enc';
 
+        // Falha = exceção OU retorno false OU conteúdo gravado diferente: em qualquer caso nada é registrado no banco.
+        $disk = $this->disk();
         try {
-            $this->disk()->put($path, $payload, ['visibility' => 'private']);
+            $written = $disk->put($path, $payload, ['visibility' => 'private']);
+            $confirmed = $written === true && hash_equals(hash('sha256', $payload), hash('sha256', (string) $disk->get($path)));
         } catch (Throwable $e) {
             Log::warning('certificate.storage_write_failed', ['error' => class_basename($e)]);
+            $confirmed = false;
+        }
+        if (! $confirmed) {
+            $this->deleteFromDisk($path); // remove gravação parcial, se houver
+            Log::warning('certificate.storage_write_unconfirmed', ['file' => basename($path)]);
             throw new CredentialException('storage_failure', 'Não foi possível armazenar o certificado com segurança. Nada foi cadastrado.', 500);
         }
 

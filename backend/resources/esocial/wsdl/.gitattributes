@@ -1,0 +1,2 @@
+# Contratos oficiais: manter bytes exatamente como publicados.
+*.wsdl -text

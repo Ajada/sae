@@ -9,6 +9,8 @@ import LoadingSpinner from '@/shared/components/feedback/LoadingSpinner.vue'
 import SaeViewToggle from '../components/SaeViewToggle.vue'
 import AsoS2220Panel from '../components/AsoS2220Panel.vue'
 import S2220ReadinessBadge from '../components/S2220ReadinessBadge.vue'
+import AsoRowActions from '../components/AsoRowActions.vue'
+import ConfirmDialog from '@/shared/components/overlay/ConfirmDialog.vue'
 import { useTeamMemberStore } from '../stores/teamMember.store'
 import { asoService } from '../services/asoOperations.service'
 
@@ -114,7 +116,7 @@ function closeDrawer() {
   nextTick(() => opener?.focus?.())
 }
 function onKeydown(event) {
-  if (event.key !== 'Escape' || !drawerOpen.value) return
+  if (event.key !== 'Escape' || !drawerOpen.value || cancelDialog.open || event.defaultPrevented) return
   event.preventDefault()
   if (drawerView.value === 's2220') panelRef.value?.back()
   else closeDrawer()
@@ -137,6 +139,46 @@ async function saveAso() {
   } catch(e) { error.value=apiError(e) }
   finally { saving.value=false }
 }
+// PR 7: cancelamento LÓGICO de ASO (justificativa obrigatória; o servidor aplica as regras e audita).
+const cancelDialog = reactive({ open: false, aso: null, loading: false, error: '' })
+const cancelledOpen = ref(false)
+const cancelledList = ref([])
+const cancelledLoading = ref(false)
+const cancelTarget = computed(() => cancelDialog.aso)
+function rowActions(aso) {
+  const c = aso.cancellation ?? { allowed: false, message: 'Indisponível' }
+  return [
+    { key: 'complete', text: 'Completar S-2220' },
+    { key: 'cancel', text: 'Cancelar ASO', danger: true, disabled: !c.allowed,
+      hint: c.allowed ? (c.requires_portal_acknowledgement ? 'Declarado no portal: exige confirmação adicional' : null) : c.message },
+  ]
+}
+function onRowAction(aso, action) {
+  if (action === 'complete') return openS2220(aso)
+  if (action === 'cancel') { cancelDialog.aso = aso; cancelDialog.error = ''; cancelDialog.open = true }
+}
+async function confirmCancel(reason) {
+  const aso = cancelDialog.aso
+  if (!aso) return
+  cancelDialog.loading = true; cancelDialog.error = ''
+  try {
+    const result = await asoService(companyUuid.value, selectedLinkId.value).cancel(key(aso), reason, !!aso.cancellation?.requires_portal_acknowledgement)
+    cancelDialog.open = false; cancelDialog.aso = null
+    notice.value = result.message + (result.invalidated_events?.length ? ' A preparação do evento S-2220 foi invalidada (preservada no histórico).' : '')
+    await Promise.all([loadAsos(), store.fetchItems()])           // histórico e indicadores recalculados no servidor
+    if (cancelledOpen.value) await loadCancelled()
+  } catch (e) { cancelDialog.error = e?.response?.data?.message || apiError(e) }
+  finally { cancelDialog.loading = false }
+}
+async function loadCancelled() {
+  cancelledLoading.value = true
+  try { cancelledList.value = await asoService(companyUuid.value, selectedLinkId.value).cancelled() }
+  catch (e) { error.value = apiError(e) }
+  finally { cancelledLoading.value = false }
+}
+async function toggleCancelled() { cancelledOpen.value = !cancelledOpen.value; if (cancelledOpen.value) await loadCancelled() }
+watch(selectedLinkId, () => { cancelledOpen.value = false; cancelledList.value = [] })
+const dateTimeLabel = d => d ? new Date(d).toLocaleString('pt-BR') : '—'
 function toTeam() { router.push({name:'managed-company-team',params:{companyUuid:companyUuid.value}}) }
 async function initialLoad() {
   await load()
@@ -225,7 +267,7 @@ watch(companyUuid,() => {drawerOpen.value=false;drawerView.value='list';selected
                   <!-- Telas largas: tabela -->
                   <div class="hidden overflow-x-auto rounded-xl border border-app-border sm:block">
                     <table class="sae-aso-table w-full text-xs"><thead><tr><th>Tipo</th><th>Data do ASO</th><th>Próximo</th><th>Situação declarada</th><th>Dados S-2220</th><th></th></tr></thead>
-                      <tbody><tr v-for="aso in asoRecords" :key="key(aso)"><td class="font-semibold">{{ examName(aso.exam_type) }}</td><td>{{ dateLabel(aso.performed_at) }}</td><td>{{ dateLabel(aso.next_due_at) }}</td><td><span class="sae-aso-status" :class="esocialStatus(aso).cls" :title="esocialStatus(aso).title">{{ esocialStatus(aso).text }}</span></td><td><S2220ReadinessBadge :summary="aso.s2220" /></td><td><button class="sae-aso-button" type="button" :data-s2220-open="key(aso)" :aria-label="`Completar dados do S-2220 do ASO de ${dateLabel(aso.performed_at)}`" @click="openS2220(aso)">Completar</button></td></tr></tbody>
+                      <tbody><tr v-for="aso in asoRecords" :key="key(aso)"><td class="font-semibold">{{ examName(aso.exam_type) }}</td><td>{{ dateLabel(aso.performed_at) }}</td><td>{{ dateLabel(aso.next_due_at) }}</td><td><span class="sae-aso-status" :class="esocialStatus(aso).cls" :title="esocialStatus(aso).title">{{ esocialStatus(aso).text }}</span></td><td><S2220ReadinessBadge :summary="aso.s2220" /></td><td><div class="flex items-center justify-end gap-1.5"><button class="sae-aso-button" type="button" :data-s2220-open="key(aso)" :aria-label="`Completar dados do S-2220 do ASO de ${dateLabel(aso.performed_at)}`" @click="openS2220(aso)">Completar</button><AsoRowActions :label="`Mais ações do ASO de ${dateLabel(aso.performed_at)}`" :items="rowActions(aso)" @select="onRowAction(aso, $event)" /></div></td></tr></tbody>
                     </table>
                   </div>
                   <!-- Celular: cartões -->
@@ -233,11 +275,26 @@ watch(companyUuid,() => {drawerOpen.value=false;drawerView.value='list';selected
                     <li v-for="aso in asoRecords" :key="key(aso)" class="rounded-xl border border-app-border bg-app-surface p-3">
                       <div class="flex items-start justify-between gap-2"><p class="text-sm font-bold text-app-text">{{ examName(aso.exam_type) }}</p><S2220ReadinessBadge :summary="aso.s2220" /></div>
                       <p class="mt-1 text-xs text-app-muted">ASO {{ dateLabel(aso.performed_at) }} · Próximo {{ dateLabel(aso.next_due_at) }}</p>
-                      <div class="mt-2 flex items-center justify-between gap-2"><span class="sae-aso-status" :class="esocialStatus(aso).cls" :title="esocialStatus(aso).title">{{ esocialStatus(aso).text }}</span><button class="sae-aso-button" type="button" :data-s2220-open="key(aso)" @click="openS2220(aso)">Completar S-2220</button></div>
+                      <div class="mt-2 flex items-center justify-between gap-2"><span class="sae-aso-status" :class="esocialStatus(aso).cls" :title="esocialStatus(aso).title">{{ esocialStatus(aso).text }}</span><div class="flex items-center gap-1.5"><button class="sae-aso-button" type="button" :data-s2220-open="key(aso)" @click="openS2220(aso)">Completar S-2220</button><AsoRowActions :label="`Mais ações do ASO de ${dateLabel(aso.performed_at)}`" :items="rowActions(aso)" @select="onRowAction(aso, $event)" /></div></div>
                     </li>
                   </ul>
                   <p class="text-xs text-app-muted"><strong>Situação declarada</strong>: informada pelo operador, não é confirmação oficial. <strong>Dados S-2220</strong>: se o ASO tem o necessário para gerar o evento. Nada é transmitido nesta etapa.</p>
                 </template>
+                <!-- PR 7: histórico de ASOs cancelados (registro preservado; não entram em listagens e indicadores) -->
+                <div class="flex justify-end"><button type="button" class="sae-aso-button" :aria-expanded="cancelledOpen" aria-controls="aso-cancelled" @click="toggleCancelled">{{ cancelledOpen ? 'Ocultar cancelados' : 'Ver ASOs cancelados' }}</button></div>
+                <div v-if="cancelledOpen" id="aso-cancelled" class="rounded-xl border border-dashed border-app-border p-3 text-xs">
+                  <p v-if="cancelledLoading" class="text-app-muted">Carregando cancelados...</p>
+                  <p v-else-if="!cancelledList.length" class="text-app-muted">Nenhum ASO cancelado neste vínculo.</p>
+                  <ul v-else class="space-y-2">
+                    <li v-for="c in cancelledList" :key="c.uuid" class="rounded-lg border border-app-border bg-app-surface p-2">
+                      <p class="font-bold text-app-text">{{ examName(c.exam_type) }} de {{ dateLabel(c.performed_at) }} <span class="font-normal text-app-danger">· cancelado</span></p>
+                      <p class="text-app-muted">Em {{ dateTimeLabel(c.cancelled_at) }} por {{ c.cancelled_by || 'usuário removido' }}</p>
+                      <p class="mt-1 break-words text-app-text">Justificativa: {{ c.reason }}</p>
+                      <p v-if="c.portal_declaration_acknowledged" class="mt-1 text-app-warning">Havia declaração de lançamento no portal: o cancelamento no S.A.E não exclui evento oficial.</p>
+                      <p v-if="c.events.length" class="mt-1 text-app-muted">Eventos: <span v-for="e in c.events" :key="e.event_id" class="mr-2 break-all">{{ e.event_id }} ({{ e.status_before }} → {{ e.status_after }})</span></p>
+                    </li>
+                  </ul>
+                </div>
               </section>
               <section class="rounded-xl border border-app-border bg-app-surface p-4"><h3 class="mb-1 flex items-center gap-2 text-sm font-bold text-app-text"><PhPlus class="h-4 w-4 text-app-primary"/> Novo lançamento de ASO</h3><p class="mb-4 text-xs text-app-muted">O ASO será associado exclusivamente ao vínculo selecionado. Exames, resultado e médico são completados depois, em "Completar S-2220".</p>
                 <form class="grid grid-cols-1 gap-3 sm:grid-cols-2" @submit.prevent="saveAso">
@@ -257,7 +314,13 @@ watch(companyUuid,() => {drawerOpen.value=false;drawerView.value='list';selected
         </div>
       </div>
     </div>
-  </section>
+      <ConfirmDialog :open="cancelDialog.open" tone="danger" title="Cancelar ASO" confirm-label="Cancelar ASO" cancel-label="Voltar"
+      :message="cancelTarget ? `${examName(cancelTarget.exam_type)} de ${dateLabel(cancelTarget.performed_at)}. Cancelamento LÓGICO: o registro fica no histórico de cancelados, deixa de contar nos vencimentos e indicadores, e nenhum evento dele poderá ser transmitido. ${cancelTarget.cancellation?.message ?? ''}` : ''"
+      reason-label="Justificativa (obrigatória)" reason-placeholder="Ex.: ASO lançado no colaborador errado" :reason-min-length="10" :reason-max-length="500"
+      :irreversible="!!cancelTarget?.cancellation?.requires_portal_acknowledgement"
+      irreversible-text="Entendo que este ASO foi declarado como lançado no portal e que cancelar no S.A.E NÃO exclui nem comprova a inexistência do evento oficial."
+      :loading="cancelDialog.loading" :error="cancelDialog.error" @confirm="confirmCancel" @cancel="cancelDialog.open = false" />
+</section>
 </template>
 
 <style scoped>

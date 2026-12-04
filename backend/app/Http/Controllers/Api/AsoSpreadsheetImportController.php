@@ -71,7 +71,8 @@ class AsoSpreadsheetImportController extends Controller
             foreach ($keys as $key) {
                 $row = $byKey[$key];
                 // Recheck within transaction to avoid duplication of earlier records.
-                $exists = Aso::where('company_id', $managedCompany->company_id)
+                // PR 7: ASO cancelado continua contando: a importação nunca o recria silenciosamente.
+                $exists = Aso::withTrashed()->where('company_id', $managedCompany->company_id)
                     ->where('employment_link_id', $row['link_id'])->where('exam_type', $row['exam_type'])
                     ->whereDate('performed_at', $row['performed_at'])->exists();
                 if ($exists) throw ValidationException::withMessages(['keys' => 'Exame já existente. Atualize a prévia.']);

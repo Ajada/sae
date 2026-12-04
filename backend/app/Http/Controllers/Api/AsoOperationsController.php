@@ -8,6 +8,9 @@ use App\Models\EmploymentLink;
 use App\Models\ManagedCompany;
 use App\Services\ActivityLogger;
 use App\Services\AsoMonitoringService;
+use App\Services\AsoCancellationService;
+use App\Services\Esocial\EsocialPermissions;
+use App\Models\EsocialEvent;
 use App\Services\Esocial\S2220\AsoS2220ReadinessService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -49,9 +52,16 @@ class AsoOperationsController extends Controller
         $employmentLink->loadMissing('employee');
         $readiness = app(AsoS2220ReadinessService::class);
         $readiness->warmProcedureCodes($page->getCollection()->flatMap(fn (Aso $a) => $a->exams->pluck('procedure_code')));
-        $page->getCollection()->each(function (Aso $aso) use ($readiness, $employmentLink, $company) {
+        // PR 7: avaliação do cancelamento lógico por ASO (eventos carregados de uma vez para a página).
+        $cancellation = app(AsoCancellationService::class);
+        $canCancel = app(EsocialPermissions::class)->allows(auth()->id(), $this->tenant(), EsocialPermissions::CANCEL_ASO);
+        $eventsByAso = EsocialEvent::whereIn('aso_id', $page->getCollection()->pluck('id'))->get(['id', 'uuid', 'event_id', 'status', 'aso_id'])->groupBy('aso_id');
+        $page->getCollection()->each(function (Aso $aso) use ($readiness, $employmentLink, $company, $cancellation, $canCancel, $eventsByAso) {
             $aso->setRelation('employmentLink', $employmentLink)->setRelation('managedCompany', $company);
             $aso->setAttribute('s2220', $readiness->summary($aso));
+            $assessment = $cancellation->assess($aso, $eventsByAso->get($aso->id, collect()));
+            $aso->setAttribute('cancellation', $canCancel ? $assessment
+                : ['allowed' => false, 'code' => 'not_permitted', 'message' => 'Somente responsáveis pela conta podem cancelar ASOs.', 'requires_portal_acknowledgement' => false]);
             // Não expor relações carregadas para o cálculo: a resposta mantém o formato anterior.
             $aso->setRelations([]);
         });

@@ -65,7 +65,8 @@ class AsoSpreadsheetImportService
                     if ($admitted && $date < $admitted && $type !== 'admissional') $issues[] = 'ASO anterior à admissão; revisar vínculo';
                     $existing = false;
                     if (!$issues) {
-                        $existing = Aso::where('company_id', $company->company_id)
+                // PR 7: ASO cancelado continua contando: a importação nunca o recria silenciosamente.
+                        $existing = Aso::withTrashed()->where('company_id', $company->company_id)
                             ->where('employment_link_id', $link->id)->where('exam_type', $type)
                             ->whereDate('performed_at', $date)->exists();
                     }

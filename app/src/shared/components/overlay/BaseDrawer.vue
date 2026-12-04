@@ -1,11 +1,14 @@
 <script setup>
 import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { PhX } from '@phosphor-icons/vue'
+import { overlayStack } from '@/shared/composables/overlayStack'
 
 /*
  * Drawer lateral do S.A.E (mesma API de antes: open/title/eyebrow/description, evento close, slots default/footer).
  * Acessibilidade: role=dialog, foco preso no painel, Esc fecha, foco volta ao elemento que abriu,
  * rolagem do fundo bloqueada enquanto aberto.
+ * PR 4: teclado, rolagem e foco são coordenados pela pilha de camadas (overlayStack): com um diálogo
+ * aberto por cima, o Esc fecha só o diálogo e o drawer permanece aberto e bloqueando a rolagem.
  */
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -18,8 +21,7 @@ const emit = defineEmits(['close'])
 
 const titleId = `drawer-title-${useId()}`
 const panel = ref(null)
-let opener = null
-let previousOverflow = ''
+let layer = null
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
 
@@ -27,9 +29,11 @@ function handleClose() {
   emit('close')
 }
 
+// Chamado pela pilha somente quando este drawer é a camada do topo.
 function onKeydown(event) {
   if (!props.open) return
   if (event.key === 'Escape') {
+    event.preventDefault()
     event.stopPropagation()
     handleClose()
     return
@@ -44,25 +48,20 @@ function onKeydown(event) {
 }
 
 watch(() => props.open, async (open) => {
-  if (open) {
-    opener = document.activeElement
-    previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    document.addEventListener('keydown', onKeydown, true)
+  if (open && !layer) {
+    layer = overlayStack().push({ onKeydown })
     await nextTick()
     const target = panel.value?.querySelector('[autofocus]') ?? panel.value?.querySelector('.drawer-body ' + FOCUSABLE) ?? panel.value
     target?.focus?.()
-  } else {
-    document.removeEventListener('keydown', onKeydown, true)
-    document.body.style.overflow = previousOverflow
-    opener?.focus?.()
-    opener = null
+  } else if (!open && layer) {
+    overlayStack().remove(layer)
+    layer = null
   }
 }, { immediate: true })
 
 onBeforeUnmount(() => {
-  document.removeEventListener('keydown', onKeydown, true)
-  if (props.open) document.body.style.overflow = previousOverflow
+  if (layer) overlayStack().remove(layer, { restoreFocus: false })
+  layer = null
 })
 </script>
 

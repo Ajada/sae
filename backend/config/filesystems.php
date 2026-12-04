@@ -40,6 +40,16 @@ return [
             'report' => false,
         ],
 
+        // Eventos eSocial assinados (PR 5): XML CIFRADO (dados pessoais e clínicos); nunca servido pela web.
+        'esocial_events' => [
+            'driver' => 'local',
+            'root' => env('ESOCIAL_EVENTS_STORAGE_ROOT', storage_path('app/esocial-events')),
+            'visibility' => 'private',
+            'serve' => false,
+            'throw' => true,
+            'report' => false,
+        ],
+
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),

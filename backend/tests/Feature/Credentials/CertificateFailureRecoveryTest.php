@@ -59,6 +59,14 @@ class CertificateFailureRecoveryTest extends TestCase
                 if (in_array('put', $this->operations, true)) {
                     throw new RuntimeException('falha simulada de gravação');
                 }
+                if (in_array('put-false', $this->operations, true)) {
+                    return false; // adaptador que sinaliza falha sem exceção
+                }
+                if (in_array('put-partial', $this->operations, true)) {
+                    parent::put($path, substr((string) $contents, 0, 10), $options);
+
+                    return true; // grava conteúdo incompleto e ainda informa sucesso
+                }
 
                 return parent::put($path, $contents, $options);
             }
@@ -67,6 +75,9 @@ class CertificateFailureRecoveryTest extends TestCase
             {
                 if (in_array('delete', $this->operations, true)) {
                     throw new RuntimeException('falha simulada de exclusão');
+                }
+                if (in_array('delete-false', $this->operations, true)) {
+                    return false; // não apaga e sinaliza falha sem exceção
                 }
 
                 return parent::delete($paths);
@@ -231,6 +242,73 @@ class CertificateFailureRecoveryTest extends TestCase
         $this->assertSame('Comprometido (teste)', $row->revocation_reason);
         $this->assertSame(['certificate.created', 'transmission_authorization.created', 'certificate.revoked'],
             ActivityLog::orderBy('id')->pluck('action')->all());
+    }
+
+    // ------------------------------------------------------------ PR 4: retornos false (sem exceção)
+
+    public function test_put_returning_false_or_partial_write_creates_no_active_certificate(): void
+    {
+        foreach (['put-false', 'put-partial'] as $mode) {
+            $this->failDisk([$mode]);
+            $this->uploadCertificate()->assertStatus(500)->assertJsonPath('code', 'storage_failure');
+            $this->restoreDisk();
+
+            $this->assertSame(0, DigitalCertificate::count(), "Modo $mode não pode registrar certificado.");
+            $this->assertSame([], $this->realDisk->allFiles(), "Modo $mode não pode deixar arquivo.");
+        }
+        $this->assertNoSecretsLogged();
+    }
+
+    public function test_delete_returning_false_keeps_purge_pending_and_recovery_is_idempotent(): void
+    {
+        $certificate = $this->storedCertificate();
+        $path = $certificate->storage_path;
+        $this->failDisk(['delete-false']);
+
+        $this->postJson("/api/v1/certificates/{$certificate->uuid}/revoke", ['reason' => 'Teste retorno false'])->assertOk();
+
+        $certificate->refresh();
+        $this->assertSame('revoked', $certificate->status);
+        $this->assertFalse($certificate->hasKeyMaterial(), 'Bloqueio imediato mesmo com o arquivo pendente.');
+        $this->assertSame($path, $certificate->storage_path, 'Caminho mantido = limpeza pendente.');
+        $this->assertTrue($this->realDisk->exists($path));
+        $this->artisan('sae:certificates-purge')->assertExitCode(1);
+
+        $this->restoreDisk();
+        $this->artisan('sae:certificates-purge')->assertExitCode(0);
+        $this->artisan('sae:certificates-purge')->assertExitCode(0);
+        $this->assertFalse($this->realDisk->exists($path));
+        $this->assertNull($certificate->fresh()->storage_path);
+        $this->assertNoSecretsLogged();
+    }
+
+    public function test_replace_with_delete_returning_false_keeps_new_certificate_usable(): void
+    {
+        $old = $this->storedCertificate();
+        $this->failDisk(['delete-false']);
+
+        $this->post("/api/v1/certificates/{$old->uuid}/replace", $this->replacePayload(), ['Accept' => 'application/json'])->assertOk();
+
+        $this->assertNotNull($old->fresh()->storage_path, 'Arquivo antigo pendente de limpeza.');
+        $this->restoreDisk();
+        $new = DigitalCertificate::where('status', 'active')->firstOrFail();
+        $this->assertTrue(app(DigitalCertificateVault::class)->verifyIntegrity($new));
+        $this->artisan('sae:certificates-purge')->assertExitCode(0);
+        $this->assertTrue($this->realDisk->exists($new->storage_path), 'A limpeza nunca remove o arquivo do certificado ativo.');
+    }
+
+    public function test_purge_never_deletes_a_path_owned_by_an_active_certificate(): void
+    {
+        $active = $this->storedCertificate();
+        // Registro inconsistente simulado: certificado inativo apontando para o arquivo do ativo.
+        DigitalCertificate::create(array_merge($active->only(['company_id', 'label', 'holder_type', 'holder_document', 'holder_name',
+            'subject_cn', 'serial_number', 'valid_from', 'valid_until']), ['thumbprint_sha256' => str_repeat('a', 64),
+            'status' => DigitalCertificate::REVOKED, 'storage_path' => $active->storage_path]));
+
+        $this->artisan('sae:certificates-purge')->assertExitCode(1);
+
+        $this->assertTrue($this->realDisk->exists($active->storage_path));
+        $this->assertTrue(app(DigitalCertificateVault::class)->verifyIntegrity($active->fresh()));
     }
 
     public function test_purge_removes_orphans_but_never_active_files(): void

@@ -10,6 +10,7 @@ use App\Models\ManagedCompany;
 use App\Services\ActivityLogger;
 use App\Services\Esocial\S2220\AsoS2220ReadinessService;
 use App\Services\Esocial\S2220\S2220InputMapper;
+use App\Services\Esocial\Signature\S2220SigningService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -46,6 +47,17 @@ class AsoS2220DataController extends Controller
         $this->scope($managedCompany, $employmentLink, $aso);
 
         return response()->json($this->payload($managedCompany, $employmentLink, $aso->fresh(), $readiness));
+    }
+
+    /**
+     * PR 4: conferência LOCAL da assinatura (gera, assina em memória e verifica). Não transmite, não grava o XML,
+     * não altera a situação de lançamento do ASO e NÃO devolve o XML assinado (dados pessoais e clínicos).
+     */
+    public function signatureCheck(ManagedCompany $managedCompany, EmploymentLink $employmentLink, Aso $aso, S2220SigningService $signing)
+    {
+        $this->scope($managedCompany, $employmentLink, $aso);
+
+        return response()->json($signing->check($aso->fresh(), auth()->id()));
     }
 
     public function update(Request $request, ManagedCompany $managedCompany, EmploymentLink $employmentLink, Aso $aso,

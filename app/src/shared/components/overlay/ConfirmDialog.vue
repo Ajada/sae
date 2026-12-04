@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { PhWarningOctagon, PhQuestion } from '@phosphor-icons/vue'
 import BaseButton from '@/shared/components/buttons/BaseButton.vue'
 import BaseAlert from '@/shared/components/feedback/BaseAlert.vue'
+import { overlayStack } from '@/shared/composables/overlayStack'
 
 /*
  * Diálogo de confirmação reutilizável (substitui window.confirm/prompt), compatível com light/dark.
@@ -39,8 +40,7 @@ const cancelButton = ref(null)
 const reason = ref('')
 const acknowledged = ref(false)
 const touched = ref(false)
-let opener = null
-let previousOverflow = ''
+let layer = null
 
 const trimmed = computed(() => reason.value.trim())
 const reasonError = computed(() => {
@@ -70,26 +70,23 @@ function onKeydown(event) {
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
 }
 
+// PR 4: a pilha de camadas garante que, sobre um drawer, o Esc afete só este diálogo; ao fechar,
+// o foco volta ao botão que abriu (dentro do drawer) e a rolagem segue bloqueada pelo drawer.
 watch(() => props.open, async (open) => {
-  if (open) {
+  if (open && !layer) {
     reason.value = ''; acknowledged.value = false; touched.value = false
-    opener = document.activeElement
-    previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    document.addEventListener('keydown', onKeydown, true)
+    layer = overlayStack().push({ onKeydown })
     await nextTick()
     ;(reasonInput.value ?? cancelButton.value?.$el ?? panel.value)?.focus?.()
-  } else {
-    document.removeEventListener('keydown', onKeydown, true)
-    document.body.style.overflow = previousOverflow
-    opener?.focus?.()
-    opener = null
+  } else if (!open && layer) {
+    overlayStack().remove(layer)
+    layer = null
   }
 }, { immediate: true })
 
 onBeforeUnmount(() => {
-  document.removeEventListener('keydown', onKeydown, true)
-  if (props.open) document.body.style.overflow = previousOverflow
+  if (layer) overlayStack().remove(layer, { restoreFocus: false })
+  layer = null
 })
 </script>
 
