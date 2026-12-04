@@ -1,11 +1,6 @@
 <?php
 
-use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Route;
-
-Route::get('/cript', function () {
-    // return view('welcome');
-    dd(
-        Crypt::encryptString('D#9PxLMGJIwt;7?GCoMExuP>z3>R0!tnL21mV')
-    );
-});
+// S.A.E — Serviço de Acompanhamento eSocial.
+// O backend expõe apenas a API (routes/api.php) e o health check `/up`
+// (bootstrap/app.php). Não registrar aqui rotas de diagnóstico, nem
+// segredos ou valores sensíveis em código-fonte.

@@ -2,18 +2,21 @@
 
 namespace Tests\Feature;
 
-// use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
     /**
-     * A basic test example.
+     * O backend do S.A.E não serve página em `/` (somente API).
+     * O health check nativo do Laravel fica em `/up` (bootstrap/app.php).
      */
-    public function test_the_application_returns_a_successful_response(): void
+    public function test_health_check_responds_successfully(): void
     {
-        $response = $this->get('/');
+        $this->get('/up')->assertOk();
+    }
 
-        $response->assertStatus(200);
+    public function test_removed_diagnostic_route_is_not_exposed(): void
+    {
+        $this->get('/cript')->assertNotFound();
     }
 }
