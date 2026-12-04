@@ -26,7 +26,8 @@ class AsoMonitoringService
                 ->with(['employee:id,name,cpf'])
                 ->orderBy('id')->chunkById(400, function ($links) use (&$counts, $today, $limit) {
                     $latest = Aso::query()->whereIn('employment_link_id', $links->pluck('id'))
-                        ->where('exam_type', '!=', 'demissional')->whereDate('performed_at', '<=', $today->toDateString())
+                        // Demissional e monitoração pontual não definem o próximo vencimento periódico.
+                        ->whereNotIn('exam_type', ['demissional', 'monitoracao_pontual'])->whereDate('performed_at', '<=', $today->toDateString())
                         ->orderByDesc('performed_at')->orderByDesc('id')->get()
                         ->unique('employment_link_id')->keyBy('employment_link_id');
                     foreach ($links as $link) {

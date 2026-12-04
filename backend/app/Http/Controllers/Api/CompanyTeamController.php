@@ -145,7 +145,13 @@ class CompanyTeamController extends Controller
         $this->employee($company, $employee);
         $this->link($company, $employee, $employmentLink);
         $data = $request->validate([
-            'registration' => ['sometimes', 'nullable', 'string', 'max:80'],
+            // Correção controlada de matrícula: impede duplicidade na empresa (antes gerava erro 500 no índice único).
+            'registration' => ['sometimes', 'nullable', 'string', 'max:80',
+                Rule::unique('employment_links', 'registration')
+                    ->where('managed_company_id', $employmentLink->managed_company_id)
+                    ->ignore($employmentLink->id)],
+            // ideVinculo/codCateg (Tabela 01) — usado no S-2220 apenas quando não há matrícula.
+            'worker_category_code' => ['sometimes', 'nullable', 'string', 'regex:/^\d{3}$/', Rule::exists('esocial_worker_categories', 'code')],
             'job_title' => ['sometimes', 'nullable', 'string', 'max:255'],
             'department' => ['sometimes', 'nullable', 'string', 'max:255'],
             'terminated_at' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'after_or_equal:' . $employmentLink->admitted_at->format('Y-m-d')],

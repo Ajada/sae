@@ -17,6 +17,7 @@ class UpdateManagedCompanyRequest extends FormRequest
         if ($this->exists('cnpj') && is_string($this->input('cnpj'))) {
             $this->merge(['cnpj' => preg_replace('/\D/', '', $this->input('cnpj'))]);
         }
+        StoreManagedCompanyRequest::normalizeEsocial($this);
     }
 
     public function rules(): array
@@ -41,6 +42,7 @@ class UpdateManagedCompanyRequest extends FormRequest
             'phone' => ['nullable', 'string', 'max:30'],
             'is_active' => ['sometimes', 'boolean'],
             'notes' => ['nullable', 'string'],
+            ...StoreManagedCompanyRequest::esocialRules(),
         ];
     }
 }

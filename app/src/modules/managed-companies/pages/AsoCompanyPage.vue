@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PhArrowLeft, PhMagnifyingGlass, PhPlus, PhX, PhClipboardText } from '@phosphor-icons/vue'
 import PageHeader from '@/shared/components/layout/PageHeader.vue'
@@ -7,6 +7,8 @@ import ContentCard from '@/shared/components/cards/ContentCard.vue'
 import BaseButton from '@/shared/components/buttons/BaseButton.vue'
 import LoadingSpinner from '@/shared/components/feedback/LoadingSpinner.vue'
 import SaeViewToggle from '../components/SaeViewToggle.vue'
+import AsoS2220Panel from '../components/AsoS2220Panel.vue'
+import S2220ReadinessBadge from '../components/S2220ReadinessBadge.vue'
 import { useTeamMemberStore } from '../stores/teamMember.store'
 import { asoService } from '../services/asoOperations.service'
 
@@ -26,18 +28,40 @@ const saving = ref(false)
 const error = ref('')
 const notice = ref('')
 const asoRecords = ref([])
-const asoForm = reactive({ exam_type:'periodico', performed_at:'', next_due_at:'', esocial_submitted:true, receipt_number:'', notes:'' })
+// Padrão "Não transmitido": a declaração de lançamento no portal deve ser uma escolha explícita.
+const defaultAsoForm = () => ({ exam_type:'periodico', performed_at:'', next_due_at:'', esocial_submitted:false, receipt_number:'', notes:'' })
+const asoForm = reactive(defaultAsoForm())
+const lastCreatedAso = ref(null)
+
+// Drawer único: 'list' (vínculos, histórico, novo ASO) ou 's2220' (complementação de um ASO).
+const drawerView = ref('list')
+const s2220Aso = ref(null)
+const s2220Dirty = ref(false)
+const panelRef = ref(null)
+const drawerHeading = ref(null)
+const drawerBody = ref(null)
+let opener = null
 
 const key = item => String(item?.uuid ?? item?.id ?? '')
 const dateLabel = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '—'
-const examName = type => ({admissional:'Admissional',periodico:'Periódico',retorno:'Retorno ao trabalho',mudanca_risco:'Mudança de riscos ocupacionais',demissional:'Demissional'})[type] ?? type
+const examName = type => ({admissional:'Admissional',periodico:'Periódico',retorno:'Retorno ao trabalho',mudanca_risco:'Mudança de riscos ocupacionais',monitoracao_pontual:'Monitoração pontual',demissional:'Demissional'})[type] ?? type
+const dueRequired = type => !['demissional','monitoracao_pontual'].includes(type)
+// Situação declarada pelo operador. Não é confirmação oficial: a transmissão pelo S.A.E (com recibo do eSocial)
+// será exibida em campo próprio quando existir.
+const esocialStatus = aso => aso.esocial_submitted === true
+  ? { text:'Declarado no portal', cls:'manual', title:'Informado manualmente pelo operador. Não é confirmação de transmissão pelo S.A.E.' }
+  : aso.esocial_submitted === false
+    ? { text:'Não transmitido', cls:'off', title:'Sem envio registrado.' }
+    : { text:'Não informado', cls:'off', title:'Situação de envio desconhecida (ex.: ASO importado de planilha).' }
 const orderedLinks = person => [...(person?.links || [])].sort((a,b) => Number(Boolean(a.terminated_at)) - Number(Boolean(b.terminated_at)) || String(b.admitted_at || '').localeCompare(String(a.admitted_at || '')))
 const currentLink = person => orderedLinks(person).find(l => !l.terminated_at) || null
 const situation = person => { const link=currentLink(person); return !link ? 'Desligado' : link.is_away ? 'Afastado' : 'Ativo' }
 const selectedPerson = computed(() => people.value.find(p => key(p) === selectedPersonId.value) ?? null)
 const selectedLink = computed(() => orderedLinks(selectedPerson.value).find(l => key(l) === selectedLinkId.value) ?? null)
 const selectedLinks = computed(() => orderedLinks(selectedPerson.value))
-const apiError = e => e?.response?.data?.errors ? Object.values(e.response.data.errors).flat().join(' ') : e?.response?.data?.message || e?.message || 'Não foi possível concluir a operação.'
+const apiError = e => e?.response?.status === 422 && e?.response?.data?.errors
+  ? 'Verifique os campos: ' + Object.values(e.response.data.errors).flat().join(' ')
+  : e?.response?.data?.message || e?.message || 'Não foi possível concluir a operação.'
 
 async function load(page=1) {
   error.value = ''
@@ -48,13 +72,15 @@ async function load(page=1) {
   } catch(e) { error.value=apiError(e) }
 }
 async function openPerson(person, preferredLink=null) {
+  opener = document.activeElement
   selectedPersonId.value=key(person)
   const link=preferredLink || currentLink(person) || orderedLinks(person)[0] || null
   selectedLinkId.value=key(link)
+  drawerView.value='list'; notice.value=''; lastCreatedAso.value=null
   drawerOpen.value=true
   await loadAsos()
 }
-async function selectLink(link) { selectedLinkId.value=key(link); await loadAsos() }
+async function selectLink(link) { selectedLinkId.value=key(link); notice.value=''; lastCreatedAso.value=null; await loadAsos() }
 async function loadAsos() {
   asoRecords.value=[]
   if (!selectedLink.value) return
@@ -66,20 +92,48 @@ async function loadAsos() {
   } catch(e) { error.value=apiError(e) }
   finally { drawerBusy.value=false }
 }
-function closeDrawer() { if (!saving.value) drawerOpen.value=false }
+async function scrollTopAndFocus(target) {
+  await nextTick()
+  drawerBody.value?.scrollTo?.({ top: 0 })
+  target?.focus?.()
+}
+function openS2220(aso) {
+  s2220Aso.value=aso; s2220Dirty.value=false; drawerView.value='s2220'; notice.value=''
+  scrollTopAndFocus(null)
+}
+function backToList() {
+  const uuid=key(s2220Aso.value)
+  drawerView.value='list'; s2220Aso.value=null; s2220Dirty.value=false
+  nextTick(() => document.querySelector(`[data-s2220-open="${uuid}"]`)?.focus())
+}
+function onS2220Saved({uuid, summary}) { const row=asoRecords.value.find(a => key(a) === uuid); if (row) row.s2220=summary }
+function closeDrawer() {
+  if (saving.value) return
+  if (drawerView.value === 's2220' && s2220Dirty.value && !window.confirm('Há alterações não salvas no S-2220. Fechar e descartar?')) return
+  drawerOpen.value=false; drawerView.value='list'; s2220Aso.value=null; s2220Dirty.value=false
+  nextTick(() => opener?.focus?.())
+}
+function onKeydown(event) {
+  if (event.key !== 'Escape' || !drawerOpen.value) return
+  event.preventDefault()
+  if (drawerView.value === 's2220') panelRef.value?.back()
+  else closeDrawer()
+}
 async function saveAso() {
   if (!selectedLink.value) return
-  saving.value=true; error.value=''; notice.value=''
+  saving.value=true; error.value=''; notice.value=''; lastCreatedAso.value=null
   try {
-    await asoService(companyUuid.value, selectedLinkId.value).create({
+    const result=await asoService(companyUuid.value, selectedLinkId.value).create({
       ...asoForm,
-      next_due_at:asoForm.exam_type === 'demissional' ? null : asoForm.next_due_at,
+      next_due_at:asoForm.exam_type === 'demissional' ? null : (asoForm.next_due_at || null),
       receipt_number:asoForm.esocial_submitted ? (asoForm.receipt_number || null) : null,
       notes:asoForm.notes || null,
     })
-    Object.assign(asoForm,{exam_type:'periodico',performed_at:'',next_due_at:'',esocial_submitted:true,receipt_number:'',notes:''})
-    notice.value='ASO registrado com sucesso.'
+    Object.assign(asoForm, defaultAsoForm())
+    notice.value='ASO registrado. Complete os dados do S-2220 quando tiver o atestado em mãos.'
     await loadAsos()
+    lastCreatedAso.value=asoRecords.value.find(a => key(a) === key(result?.aso)) ?? null
+    scrollTopAndFocus(null)
   } catch(e) { error.value=apiError(e) }
   finally { saving.value=false }
 }
@@ -92,8 +146,14 @@ async function initialLoad() {
     await openPerson(person,link)
   }
 }
-onMounted(initialLoad)
-watch(companyUuid,() => {drawerOpen.value=false;selectedPersonId.value='';selectedLinkId.value='';search.value='';load()})
+// Bloqueia o scroll da página por trás do drawer e leva o foco ao título ao abrir.
+watch(drawerOpen, open => {
+  document.body.style.overflow = open ? 'hidden' : ''
+  if (open) scrollTopAndFocus(drawerHeading.value)
+})
+onMounted(() => { window.addEventListener('keydown', onKeydown); initialLoad() })
+onBeforeUnmount(() => { window.removeEventListener('keydown', onKeydown); document.body.style.overflow='' })
+watch(companyUuid,() => {drawerOpen.value=false;drawerView.value='list';selectedPersonId.value='';selectedLinkId.value='';search.value='';load()})
 </script>
 
 <template>
@@ -137,31 +197,63 @@ watch(companyUuid,() => {drawerOpen.value=false;selectedPersonId.value='';select
     </ContentCard>
 
     <div v-if="drawerOpen" class="fixed inset-0 z-50 bg-black/60" @click.self="closeDrawer">
-      <div class="sae-aso-drawer absolute inset-y-0 right-0 flex w-full max-w-2xl flex-col border-l border-app-border bg-app-bg shadow-2xl" role="dialog" aria-modal="true" aria-label="Gerenciar exames do colaborador">
-        <div class="flex items-start justify-between gap-4 border-b border-app-border bg-app-surface px-5 py-5 sm:px-7">
-          <div class="min-w-0"><p class="text-xs font-bold uppercase tracking-widest text-app-primary">Gestão de ASOs</p><h2 class="mt-1 text-xl font-bold text-app-text">{{ selectedPerson?.name }}</h2><p class="mt-1 text-xs text-app-muted">CPF {{ selectedPerson?.cpf }} · {{ selectedLinks.length }} vínculo(s)</p></div>
+      <div class="sae-aso-drawer absolute inset-y-0 right-0 flex w-full max-w-2xl flex-col border-l border-app-border bg-app-bg shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="aso-drawer-title">
+        <div class="flex items-start justify-between gap-4 border-b border-app-border bg-app-surface px-5 py-4 sm:px-7 sm:py-5">
+          <div class="min-w-0"><p class="text-xs font-bold uppercase tracking-widest text-app-primary">{{ drawerView === 's2220' ? 'Gestão de ASOs · S-2220' : 'Gestão de ASOs' }}</p><h2 id="aso-drawer-title" ref="drawerHeading" tabindex="-1" class="mt-1 truncate text-lg font-bold text-app-text outline-none sm:text-xl">{{ selectedPerson?.name }}</h2><p class="mt-1 text-xs text-app-muted">CPF {{ selectedPerson?.cpf }} · {{ selectedLinks.length }} vínculo(s)</p></div>
           <button class="sae-aso-button" aria-label="Fechar painel" @click="closeDrawer"><PhX class="h-4 w-4"/></button>
         </div>
-        <div class="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-7">
-          <p v-if="error" class="rounded-lg bg-app-danger/10 p-3 text-sm text-app-danger" role="alert">{{ error }}</p>
-          <p v-if="notice" class="rounded-lg bg-app-success/10 p-3 text-sm text-app-success" role="status">{{ notice }}</p>
-          <section><h3 class="mb-2 text-sm font-bold text-app-text">Selecione o vínculo</h3><div class="flex gap-2 overflow-x-auto pb-1"><button v-for="(link,index) in selectedLinks" :key="key(link)" class="sae-aso-link shrink-0" :class="key(link)===selectedLinkId?'selected':''" @click="selectLink(link)"><strong>Vínculo {{ index+1 }}</strong><span>{{ link.registration || 'Sem matrícula' }}</span><small>{{ link.terminated_at ? 'Desligado' : link.is_away ? 'Afastado' : 'Ativo' }}</small></button></div></section>
-          <template v-if="selectedLink">
-            <section class="rounded-xl border border-app-border bg-app-surface p-4"><h3 class="font-bold text-app-text">{{ selectedLink.job_title || 'Função não informada' }}</h3><p class="mt-1 text-xs text-app-muted">Matrícula: {{ selectedLink.registration || 'Não informada' }}</p><p class="mt-1 text-xs text-app-muted">Admissão {{ dateLabel(selectedLink.admitted_at) }} · {{ selectedLink.terminated_at ? 'Desligamento '+dateLabel(selectedLink.terminated_at) : 'Vínculo vigente' }}</p></section>
-            <section class="space-y-3"><div class="flex items-center justify-between"><h3 class="text-sm font-bold text-app-text">Histórico de ASOs</h3><span class="text-xs text-app-muted">{{ asoRecords.length }} exibido(s)</span></div><p v-if="drawerBusy" class="text-sm text-app-muted">Carregando exames...</p><p v-else-if="!asoRecords.length" class="rounded-lg border border-dashed border-app-border p-4 text-sm text-app-muted">Nenhum ASO registrado para este vínculo.</p><div v-else class="overflow-x-auto rounded-xl border border-app-border"><table class="sae-aso-table w-full text-xs"><thead><tr><th>Tipo</th><th>Realizado</th><th>Próximo</th><th>eSocial</th></tr></thead><tbody><tr v-for="aso in asoRecords" :key="key(aso)"><td class="font-semibold">{{ examName(aso.exam_type) }}</td><td>{{ dateLabel(aso.performed_at) }}</td><td>{{ dateLabel(aso.next_due_at) }}</td><td>{{ aso.esocial_submitted?'Lançado':'Não transmitido' }}</td></tr></tbody></table></div></section>
-            <section class="rounded-xl border border-app-border bg-app-surface p-4"><h3 class="mb-1 flex items-center gap-2 text-sm font-bold text-app-text"><PhPlus class="h-4 w-4 text-app-primary"/> Novo lançamento de ASO</h3><p class="mb-4 text-xs text-app-muted">O ASO será associado exclusivamente ao vínculo selecionado.</p>
-              <form class="grid grid-cols-1 gap-3 sm:grid-cols-2" @submit.prevent="saveAso">
-                <label class="sae-aso-label">Tipo<select v-model="asoForm.exam_type" class="sae-aso-input"><option value="admissional">Admissional</option><option value="periodico">Periódico</option><option value="retorno">Retorno ao trabalho</option><option value="mudanca_risco">Mudança de riscos ocupacionais</option><option value="demissional">Demissional</option></select></label>
-                <label class="sae-aso-label">Realizado em *<input v-model="asoForm.performed_at" type="date" class="sae-aso-input" required/></label>
-                <label v-if="asoForm.exam_type!=='demissional'" class="sae-aso-label">Próximo vencimento *<input v-model="asoForm.next_due_at" type="date" class="sae-aso-input" :min="asoForm.performed_at" required/></label>
-                <label class="sae-aso-label">Situação no eSocial<select v-model="asoForm.esocial_submitted" class="sae-aso-input"><option :value="true">Lançado no portal</option><option :value="false">Não transmitido</option></select></label>
-                <label v-if="asoForm.esocial_submitted" class="sae-aso-label">Recibo (opcional)<input v-model="asoForm.receipt_number" class="sae-aso-input" maxlength="255"/></label>
-                <label class="sae-aso-label sm:col-span-2">Observações<textarea v-model="asoForm.notes" class="sae-aso-input min-h-20" maxlength="3000"/></label>
-                <div class="sm:col-span-2 flex justify-end"><button class="sae-aso-button primary" type="submit" :disabled="saving">{{ saving?'Salvando...':'Registrar ASO' }}</button></div>
-              </form>
-            </section>
-          </template>
-          <p v-else class="text-sm text-app-muted">Este colaborador não possui vínculos cadastrados nesta empresa.</p>
+        <div ref="drawerBody" class="flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7">
+          <!-- Visão S-2220: complementação do ASO no mesmo drawer -->
+          <AsoS2220Panel v-if="drawerView === 's2220' && s2220Aso" ref="panelRef" :company-uuid="companyUuid" :link-uuid="selectedLinkId" :aso="s2220Aso"
+            :exam-label="examName(s2220Aso.exam_type)" @back="backToList" @saved="onS2220Saved" @dirty-change="v => s2220Dirty = v" />
+
+          <!-- Visão principal: vínculos, histórico e novo lançamento -->
+          <div v-else class="space-y-5">
+            <p v-if="error" class="rounded-lg bg-app-danger/10 p-3 text-sm text-app-danger" role="alert">{{ error }}</p>
+            <div v-if="notice" class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-app-success/10 p-3 text-sm text-app-success" role="status">
+              <span>{{ notice }}</span>
+              <button v-if="lastCreatedAso" type="button" class="sae-aso-button" @click="openS2220(lastCreatedAso)">Completar S-2220</button>
+            </div>
+            <section><h3 class="mb-2 text-sm font-bold text-app-text">Selecione o vínculo</h3><div class="flex gap-2 overflow-x-auto pb-1"><button v-for="(link,index) in selectedLinks" :key="key(link)" class="sae-aso-link shrink-0" :class="key(link)===selectedLinkId?'selected':''" :aria-pressed="key(link)===selectedLinkId" @click="selectLink(link)"><strong>Vínculo {{ index+1 }}</strong><span>{{ link.registration || 'Sem matrícula' }}</span><small>{{ link.terminated_at ? 'Desligado' : link.is_away ? 'Afastado' : 'Ativo' }}</small></button></div></section>
+            <template v-if="selectedLink">
+              <section class="rounded-xl border border-app-border bg-app-surface p-4"><h3 class="font-bold text-app-text">{{ selectedLink.job_title || 'Função não informada' }}</h3><p class="mt-1 break-all text-xs text-app-muted">Matrícula: {{ selectedLink.registration || 'Não informada' }}</p><p class="mt-1 text-xs text-app-muted">Admissão {{ dateLabel(selectedLink.admitted_at) }} · {{ selectedLink.terminated_at ? 'Desligamento '+dateLabel(selectedLink.terminated_at) : 'Vínculo vigente' }}</p></section>
+              <section class="space-y-3">
+                <div class="flex items-center justify-between"><h3 class="text-sm font-bold text-app-text">Histórico de ASOs</h3><span class="text-xs text-app-muted">{{ asoRecords.length }} exibido(s)</span></div>
+                <p v-if="drawerBusy" class="text-sm text-app-muted">Carregando exames...</p>
+                <p v-else-if="!asoRecords.length" class="rounded-lg border border-dashed border-app-border p-4 text-sm text-app-muted">Nenhum ASO registrado para este vínculo.</p>
+                <template v-else>
+                  <!-- Telas largas: tabela -->
+                  <div class="hidden overflow-x-auto rounded-xl border border-app-border sm:block">
+                    <table class="sae-aso-table w-full text-xs"><thead><tr><th>Tipo</th><th>Data do ASO</th><th>Próximo</th><th>Situação declarada</th><th>Dados S-2220</th><th></th></tr></thead>
+                      <tbody><tr v-for="aso in asoRecords" :key="key(aso)"><td class="font-semibold">{{ examName(aso.exam_type) }}</td><td>{{ dateLabel(aso.performed_at) }}</td><td>{{ dateLabel(aso.next_due_at) }}</td><td><span class="sae-aso-status" :class="esocialStatus(aso).cls" :title="esocialStatus(aso).title">{{ esocialStatus(aso).text }}</span></td><td><S2220ReadinessBadge :summary="aso.s2220" /></td><td><button class="sae-aso-button" type="button" :data-s2220-open="key(aso)" :aria-label="`Completar dados do S-2220 do ASO de ${dateLabel(aso.performed_at)}`" @click="openS2220(aso)">Completar</button></td></tr></tbody>
+                    </table>
+                  </div>
+                  <!-- Celular: cartões -->
+                  <ul class="space-y-2 sm:hidden">
+                    <li v-for="aso in asoRecords" :key="key(aso)" class="rounded-xl border border-app-border bg-app-surface p-3">
+                      <div class="flex items-start justify-between gap-2"><p class="text-sm font-bold text-app-text">{{ examName(aso.exam_type) }}</p><S2220ReadinessBadge :summary="aso.s2220" /></div>
+                      <p class="mt-1 text-xs text-app-muted">ASO {{ dateLabel(aso.performed_at) }} · Próximo {{ dateLabel(aso.next_due_at) }}</p>
+                      <div class="mt-2 flex items-center justify-between gap-2"><span class="sae-aso-status" :class="esocialStatus(aso).cls" :title="esocialStatus(aso).title">{{ esocialStatus(aso).text }}</span><button class="sae-aso-button" type="button" :data-s2220-open="key(aso)" @click="openS2220(aso)">Completar S-2220</button></div>
+                    </li>
+                  </ul>
+                  <p class="text-xs text-app-muted"><strong>Situação declarada</strong>: informada pelo operador, não é confirmação oficial. <strong>Dados S-2220</strong>: se o ASO tem o necessário para gerar o evento. Nada é transmitido nesta etapa.</p>
+                </template>
+              </section>
+              <section class="rounded-xl border border-app-border bg-app-surface p-4"><h3 class="mb-1 flex items-center gap-2 text-sm font-bold text-app-text"><PhPlus class="h-4 w-4 text-app-primary"/> Novo lançamento de ASO</h3><p class="mb-4 text-xs text-app-muted">O ASO será associado exclusivamente ao vínculo selecionado. Exames, resultado e médico são completados depois, em "Completar S-2220".</p>
+                <form class="grid grid-cols-1 gap-3 sm:grid-cols-2" @submit.prevent="saveAso">
+                  <label class="sae-aso-label">Tipo<select v-model="asoForm.exam_type" class="sae-aso-input"><option value="admissional">Admissional</option><option value="periodico">Periódico</option><option value="retorno">Retorno ao trabalho</option><option value="mudanca_risco">Mudança de riscos ocupacionais</option><option value="monitoracao_pontual">Monitoração pontual</option><option value="demissional">Demissional</option></select></label>
+                  <label class="sae-aso-label">Data do ASO *<input v-model="asoForm.performed_at" type="date" class="sae-aso-input" required/></label>
+                  <label v-if="asoForm.exam_type!=='demissional'" class="sae-aso-label">Próximo vencimento{{ dueRequired(asoForm.exam_type) ? ' *' : ' (opcional)' }}<input v-model="asoForm.next_due_at" type="date" class="sae-aso-input" :min="asoForm.performed_at" :required="dueRequired(asoForm.exam_type)"/></label>
+                  <label class="sae-aso-label">Situação no eSocial<select v-model="asoForm.esocial_submitted" class="sae-aso-input"><option :value="false">Não transmitido</option><option :value="true">Já lançado no portal (declaração manual)</option></select></label>
+                  <p v-if="asoForm.esocial_submitted" class="text-xs text-app-warning sm:col-span-2">Declaração manual: o S.A.E não gerará S-2220 para este ASO, para evitar envio duplicado.</p>
+                  <label v-if="asoForm.esocial_submitted" class="sae-aso-label">Recibo informado pelo operador (opcional)<input v-model="asoForm.receipt_number" class="sae-aso-input" maxlength="255"/></label>
+                  <label class="sae-aso-label sm:col-span-2">Observações<textarea v-model="asoForm.notes" class="sae-aso-input min-h-20" maxlength="3000"/></label>
+                  <div class="sm:col-span-2 flex justify-end"><button class="sae-aso-button primary" type="submit" :disabled="saving">{{ saving?'Salvando...':'Registrar ASO' }}</button></div>
+                </form>
+              </section>
+            </template>
+            <p v-else class="text-sm text-app-muted">Este colaborador não possui vínculos cadastrados nesta empresa.</p>
+          </div>
         </div>
       </div>
     </div>
@@ -186,6 +278,8 @@ watch(companyUuid,() => {drawerOpen.value=false;selectedPersonId.value='';select
 .sae-aso-status.ok {color:rgb(var(--color-success));background:rgb(var(--color-success) / .10);border-color:rgb(var(--color-success) / .22);}
 .sae-aso-status.warn {color:rgb(var(--color-warning));background:rgb(var(--color-warning) / .10);border-color:rgb(var(--color-warning) / .22);}
 .sae-aso-status.off {color:rgb(var(--color-muted));background:rgb(var(--color-muted) / .10);}
+/* Declaração manual: tracejado para não ser confundida com confirmação oficial de transmissão. */
+.sae-aso-status.manual {color:rgb(var(--color-primary));background:transparent;border-style:dashed;border-color:rgb(var(--color-primary) / .45);}
 .sae-aso-card {padding:1.15rem;border:1px solid rgb(var(--color-border));border-top:3px solid rgb(var(--color-primary));border-radius:1rem;background:rgb(var(--color-surface-strong));box-shadow:0 4px 15px rgb(0 0 0 / .04);}
 .sae-aso-link {display:flex;min-width:145px;flex-direction:column;gap:.3rem;padding:.7rem;border:1px solid rgb(var(--color-border));border-radius:.75rem;text-align:left;background:rgb(var(--color-surface));color:rgb(var(--color-text));}
 .sae-aso-link span,.sae-aso-link small {font-size:.72rem;color:rgb(var(--color-muted));}

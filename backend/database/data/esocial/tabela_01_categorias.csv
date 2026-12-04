@@ -1,0 +1,48 @@
+codigo,grupo,descricao,inicio,termino
+101,"Empregado e Trabalhador Temporário","Empregado - Geral, inclusive o empregado público da administração direta ou indireta contratado pela CLT",01/01/2014,-
+102,"Empregado e Trabalhador Temporário","Empregado - Trabalhador rural por pequeno prazo da Lei 11.718/2008",01/01/2014,-
+103,"Empregado e Trabalhador Temporário","Empregado - Aprendiz",01/01/2014,-
+104,"Empregado e Trabalhador Temporário","Empregado - Doméstico",01/01/2014,-
+105,"Empregado e Trabalhador Temporário","Empregado - Contrato a termo firmado nos termos da Lei 9.601/1998",01/01/2014,-
+106,"Empregado e Trabalhador Temporário","Trabalhador temporário - Contrato nos termos da Lei 6.019/1974",01/01/2014,-
+107,"Empregado e Trabalhador Temporário","Empregado - Contrato de trabalho Verde e Amarelo - sem acordo para antecipação mensal da multa rescisória do FGTS",01/01/2020,31/12/2022
+108,"Empregado e Trabalhador Temporário","Empregado - Contrato de trabalho Verde e Amarelo - com acordo para antecipação mensal da multa rescisória do FGTS",01/01/2020,31/12/2022
+111,"Empregado e Trabalhador Temporário","Empregado - Contrato de trabalho intermitente",01/01/2014,-
+201,Avulso,"Trabalhador avulso portuário",01/01/2014,-
+202,Avulso,"Trabalhador avulso não portuário",01/01/2014,-
+301,"Agente Público","Servidor público titular de cargo efetivo, magistrado, ministro de Tribunal de Contas, conselheiro de Tribunal de Contas e membro do Ministério Público",01/01/2014,-
+302,"Agente Público","Servidor público ocupante de cargo exclusivo em comissão",01/01/2014,-
+303,"Agente Público","Exercente de mandato eletivo",01/01/2014,-
+304,"Agente Público","Servidor público exercente de mandato eletivo, inclusive com exercício de cargo em comissão",01/01/2014,-
+305,"Agente Público","Servidor público indicado para conselho ou órgão deliberativo, na condição de representante do governo, órgão ou entidade da administração pública",01/01/2014,-
+306,"Agente Público","Servidor público contratado por tempo determinado, sujeito a regime administrativo especial definido em lei própria",01/01/2014,-
+307,"Agente Público","Militar dos Estados e Distrito Federal",01/01/2014,-
+308,"Agente Público",Conscrito,01/01/2014,25/04/2023
+309,"Agente Público","Agente público - Outros",01/01/2014,-
+310,"Agente Público","Servidor público eventual",01/01/2014,-
+311,"Agente Público","Ministros, juízes, procuradores, promotores ou oficiais de justiça à disposição da Justiça Eleitoral",01/01/2014,-
+312,"Agente Público","Auxiliar local",01/01/2014,-
+313,"Agente Público","Servidor público exercente de atividade de instrutoria, curso ou concurso, convocado para pareceres técnicos, depoimentos, aditância no exterior ou demais atividades vinculadas ao regime próprio",01/01/2014,-
+314,"Agente Público","Militar das Forças Armadas",01/01/2014,-
+401,Cessão,"Dirigente sindical - Informação prestada pelo sindicato",01/01/2014,-
+410,Cessão,"Trabalhador cedido/exercício em outro órgão/juiz auxiliar - Informação prestada pelo cessionário/destino",01/01/2014,-
+501,"Segurado Especial","Dirigente sindical - Segurado especial",01/01/2014,-
+701,"Contribuinte Individual","Contribuinte individual - Autônomo em geral, exceto se enquadrado em uma das demais categorias de contribuinte individual",01/01/2014,-
+711,"Contribuinte Individual","Contribuinte individual - Transportador autônomo de passageiros",01/01/2014,-
+712,"Contribuinte Individual","Contribuinte individual - Transportador autônomo de carga",01/01/2014,-
+721,"Contribuinte Individual","Contribuinte individual - Diretor não empregado, com FGTS",01/01/2014,-
+722,"Contribuinte Individual","Contribuinte individual - Diretor não empregado, sem FGTS",01/01/2014,-
+723,"Contribuinte Individual","Contribuinte individual - Empresário, sócio e membro de conselho de administração ou fiscal",01/01/2014,-
+731,"Contribuinte Individual","Contribuinte individual - Cooperado que presta serviços por intermédio de cooperativa de trabalho",01/01/2014,-
+734,"Contribuinte Individual","Contribuinte individual - Transportador cooperado que presta serviços por intermédio de cooperativa de trabalho",01/01/2014,-
+738,"Contribuinte Individual","Contribuinte individual - Cooperado filiado a cooperativa de produção",01/01/2014,-
+741,"Contribuinte Individual","Contribuinte individual - Microempreendedor individual",01/01/2014,-
+751,"Contribuinte Individual","Contribuinte individual - Magistrado classista temporário da Justiça do Trabalho ou da Justiça Eleitoral que seja aposentado de qualquer regime previdenciário",01/01/2014,-
+761,"Contribuinte Individual","Contribuinte individual - Associado eleito para direção de cooperativa, associação ou entidade de classe de qualquer natureza ou finalidade, bem como o síndico ou administrador eleito para exercer atividade de direção condominial, desde que recebam remuneração",01/01/2014,-
+771,"Contribuinte Individual","Contribuinte individual - Membro de conselho tutelar, nos termos da Lei 8.069/1990",01/01/2014,-
+781,"Contribuinte Individual","Ministro de confissão religiosa ou membro de vida consagrada, de congregação ou de ordem religiosa",01/01/2014,-
+901,Bolsista,Estagiário,01/01/2014,-
+902,Bolsista,"Médico residente, residente em área profissional de saúde ou médico em curso de formação",01/01/2014,-
+903,Bolsista,Bolsista,01/01/2014,-
+904,Bolsista,"Participante de curso de formação, como etapa de concurso público, sem vínculo de emprego/estatutário",01/01/2014,-
+906,Bolsista,"Beneficiário do Programa Nacional de Prestação de Serviço Civil Voluntário",28/01/2022,-

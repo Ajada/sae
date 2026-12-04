@@ -14,6 +14,17 @@ const emit = defineEmits(['close', 'submit'])
 const form = reactive({
   corporate_name: '', trade_name: '', cnpj: '', risk_grade: '2',
   email: '', phone: '', is_active: true, notes: '',
+  // S-2220 (PR 2): identificação do empregador e médico responsável pelo PCMSO
+  legal_nature_code: '', pcmso_physician_name: '', pcmso_physician_crm: '', pcmso_physician_uf: '', pcmso_physician_cpf: '',
+})
+const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO']
+const FULL_CNPJ_NATURES = ['1015', '1040', '1074', '1163']
+const inscriptionHint = computed(() => {
+  const nature = onlyDigits(form.legal_nature_code)
+  if (nature.length !== 4) return 'Informe a natureza jurídica (4 dígitos) para o S-2220.'
+  return FULL_CNPJ_NATURES.includes(nature)
+    ? 'No eSocial será usado o CNPJ completo (14 posições).'
+    : 'No eSocial será usada a base do CNPJ (8 primeiras posições), como no S-1000.'
 })
 const isEditing = computed(() => Boolean(props.company))
 const onlyDigits = (value) => String(value ?? '').replace(/\D/g, '')
@@ -35,6 +46,11 @@ function fillForm(company) {
   form.phone = company?.phone ?? ''
   form.is_active = company?.is_active ?? true
   form.notes = company?.notes ?? ''
+  form.legal_nature_code = company?.legal_nature_code ?? ''
+  form.pcmso_physician_name = company?.pcmso_physician_name ?? ''
+  form.pcmso_physician_crm = company?.pcmso_physician_crm ?? ''
+  form.pcmso_physician_uf = company?.pcmso_physician_uf ?? ''
+  form.pcmso_physician_cpf = company?.pcmso_physician_cpf ?? ''
 }
 watch(() => [props.open, props.company], () => { if (props.open) fillForm(props.company) }, { immediate: true })
 function submit() {
@@ -48,6 +64,11 @@ function submit() {
     phone: form.phone.trim() || null,
     is_active: Boolean(form.is_active),
     notes: form.notes.trim() || null,
+    legal_nature_code: onlyDigits(form.legal_nature_code) || null,
+    pcmso_physician_name: form.pcmso_physician_name.trim() || null,
+    pcmso_physician_crm: form.pcmso_physician_crm.trim() || null,
+    pcmso_physician_uf: form.pcmso_physician_uf || null,
+    pcmso_physician_cpf: onlyDigits(form.pcmso_physician_cpf) || null,
   })
 }
 </script>
@@ -86,6 +107,24 @@ function submit() {
               <option :value="true">Ativa</option><option :value="false">Inativa</option>
             </select>
           </label>
+        </div>
+      </section>
+      <section class="drawer-section">
+        <h3 class="drawer-section-title">Dados para o eSocial (S-2220)</h3>
+        <p class="drawer-help">Opcionais no cadastro; necessários para gerar o evento S-2220 desta empresa.</p>
+        <div class="form-grid">
+          <label class="form-field"><span>Natureza jurídica</span>
+            <input v-model="form.legal_nature_code" inputmode="numeric" maxlength="5" placeholder="0000" />
+          </label>
+          <p class="drawer-help self-end">{{ inscriptionHint }}</p>
+          <label class="form-field wide"><span>Médico responsável pelo PCMSO</span>
+            <input v-model="form.pcmso_physician_name" maxlength="70" placeholder="Nome completo" />
+          </label>
+          <label class="form-field"><span>CRM</span><input v-model="form.pcmso_physician_crm" maxlength="10" /></label>
+          <label class="form-field"><span>UF do CRM</span>
+            <select v-model="form.pcmso_physician_uf"><option value="">—</option><option v-for="uf in UFS" :key="uf" :value="uf">{{ uf }}</option></select>
+          </label>
+          <label class="form-field"><span>CPF do médico (opcional)</span><input v-model="form.pcmso_physician_cpf" inputmode="numeric" maxlength="14" /></label>
         </div>
       </section>
       <section class="drawer-section">

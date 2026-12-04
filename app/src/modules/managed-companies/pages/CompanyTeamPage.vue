@@ -104,6 +104,14 @@ function editRegistration(link) {
   const registration = window.prompt('Matrícula (deixe vazio para não informar):', link.registration || '')
   if (registration !== null) patchLink(link, { registration: registration.trim() || null })
 }
+// S-2220: categoria do trabalhador (Tabela 01), usada somente quando o vínculo não tem matrícula.
+function editCategory(link) {
+  const code = window.prompt('Categoria do trabalhador no eSocial (Tabela 01, 3 dígitos; vazio para remover):', link.worker_category_code || '')
+  if (code === null) return
+  const value = code.replace(/\D/g, '')
+  if (value && value.length !== 3) { error.value = 'A categoria deve ter 3 dígitos (Tabela 01).'; return }
+  patchLink(link, { worker_category_code: value || null })
+}
 </script>
 
 <template>
@@ -139,7 +147,7 @@ function editRegistration(link) {
           <div class="flex items-start justify-between gap-2"><div><h3 class="font-bold text-app-text">{{ person.name }}</h3><p class="mt-1 text-xs text-app-muted">CPF: {{ person.cpf }}</p></div><span class="rounded-lg px-2 py-1 text-xs font-bold" :class="status(person) === 'Ativo' ? 'bg-app-success/10 text-app-success' : status(person) === 'Afastado' ? 'bg-app-warning/10 text-app-warning' : 'bg-app-muted/10 text-app-muted'">{{ status(person) }}</span></div>
           <div class="mt-4 space-y-2 text-sm text-app-text"><p><span class="text-app-muted">Função:</span> {{ current(person)?.job_title || 'Não informada' }}</p><p><span class="text-app-muted">Matrícula:</span> {{ current(person)?.registration || 'Não informada' }}</p><p><span class="text-app-muted">Vínculos:</span> {{ person.links?.length ?? 0 }}</p></div>
           <div class="mt-4 flex flex-wrap gap-2 border-t border-app-border pt-3"><button class="sae-action" @click="toggleHistory(person)">{{ expanded === uuid(person) ? 'Fechar histórico' : 'Histórico' }}</button><button class="sae-action" @click="openHistorical(person)">+ Vínculo</button></div>
-          <div v-if="expanded === uuid(person)" class="mt-4"><TeamLinkHistory :person="person" :selected-link="selectedLink(person)" @select="link => selectLink(person, link)" @open-asos="link => openAsoManagement(person, link)" @registration="editRegistration" @toggle-away="link => patchLink(link, {is_away: !link.is_away, away_since: link.is_away ? null : awayDate()})" @terminate="terminate" /></div>
+          <div v-if="expanded === uuid(person)" class="mt-4"><TeamLinkHistory :person="person" :selected-link="selectedLink(person)" @select="link => selectLink(person, link)" @open-asos="link => openAsoManagement(person, link)" @registration="editRegistration" @category="editCategory" @toggle-away="link => patchLink(link, {is_away: !link.is_away, away_since: link.is_away ? null : awayDate()})" @terminate="terminate" /></div>
         </article>
       </div>
       <div v-else class="sae-table-shell mt-4 overflow-x-auto">
@@ -160,7 +168,7 @@ function editRegistration(link) {
                 </div></td>
               </tr>
               <tr v-if="expanded === uuid(person)"><td colspan="7" class="bg-app-primary-soft/15 p-4">
-                <TeamLinkHistory :person="person" :selected-link="selectedLink(person)" @select="link => selectLink(person, link)" @open-asos="link => openAsoManagement(person, link)" @registration="editRegistration" @toggle-away="link => patchLink(link, {is_away: !link.is_away, away_since: link.is_away ? null : awayDate()})" @terminate="terminate" />
+                <TeamLinkHistory :person="person" :selected-link="selectedLink(person)" @select="link => selectLink(person, link)" @open-asos="link => openAsoManagement(person, link)" @registration="editRegistration" @category="editCategory" @toggle-away="link => patchLink(link, {is_away: !link.is_away, away_since: link.is_away ? null : awayDate()})" @terminate="terminate" />
               </td></tr>
             </template>
           </tbody>

@@ -8,7 +8,9 @@ use App\Models\EmploymentLink;
 use App\Models\ManagedCompany;
 use App\Services\ActivityLogger;
 use App\Services\AsoMonitoringService;
+use App\Services\Esocial\S2220\AsoS2220ReadinessService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -38,9 +40,23 @@ class AsoOperationsController extends Controller
         $company = $this->company($managedCompany);
         abort_unless($employmentLink->company_id === $this->tenant()
             && $employmentLink->managed_company_id === $company->id, 404);
-        return response()->json(Aso::where('company_id', $this->tenant())
+        $page = Aso::where('company_id', $this->tenant())
             ->where('employment_link_id', $employmentLink->id)
-            ->orderByDesc('performed_at')->paginate(30));
+            ->with('exams')
+            ->orderByDesc('performed_at')->paginate(30);
+        // Acréscimo (PR 2): resumo de prontidão do S-2220. Campos existentes inalterados.
+        // PR 2.1: vínculo, colaborador e empresa são os mesmos para toda a página -> carregados uma vez.
+        $employmentLink->loadMissing('employee');
+        $readiness = app(AsoS2220ReadinessService::class);
+        $readiness->warmProcedureCodes($page->getCollection()->flatMap(fn (Aso $a) => $a->exams->pluck('procedure_code')));
+        $page->getCollection()->each(function (Aso $aso) use ($readiness, $employmentLink, $company) {
+            $aso->setRelation('employmentLink', $employmentLink)->setRelation('managedCompany', $company);
+            $aso->setAttribute('s2220', $readiness->summary($aso));
+            // Não expor relações carregadas para o cálculo: a resposta mantém o formato anterior.
+            $aso->setRelations([]);
+        });
+
+        return response()->json($page);
     }
 
     public function store(Request $request, ManagedCompany $managedCompany, EmploymentLink $employmentLink, ActivityLogger $logger)
@@ -49,7 +65,7 @@ class AsoOperationsController extends Controller
         abort_unless($employmentLink->company_id === $this->tenant()
             && $employmentLink->managed_company_id === $company->id, 404);
         $data = $request->validate([
-            'exam_type' => ['required','in:admissional,periodico,retorno,mudanca_risco,demissional'],
+            'exam_type' => ['required', Rule::in(Aso::EXAM_TYPES)],
             'performed_at' => ['required','date_format:Y-m-d','before_or_equal:today'],
             'next_due_at' => ['nullable','date_format:Y-m-d','after:performed_at'],
             'esocial_submitted' => ['required','boolean'],
@@ -60,7 +76,8 @@ class AsoOperationsController extends Controller
         if ($data['exam_type'] === 'demissional' && !empty($data['next_due_at'])) {
             throw ValidationException::withMessages(['next_due_at' => 'ASO demissional não gera vencimento periódico.']);
         }
-        if ($data['exam_type'] !== 'demissional' && empty($data['next_due_at'])) {
+        // Monitoração pontual (tpExameOcup 4) não substitui o periódico: vencimento opcional.
+        if (! in_array($data['exam_type'], Aso::TYPES_WITHOUT_REQUIRED_DUE, true) && empty($data['next_due_at'])) {
             throw ValidationException::withMessages(['next_due_at' => 'Informe o próximo vencimento conforme PCMSO.']);
         }
         if (!$data['esocial_submitted'] && (!empty($data['receipt_number']) || !empty($data['esocial_submitted_at']))) {

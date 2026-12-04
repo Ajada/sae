@@ -1,0 +1,3 @@
+# XSDs oficiais do eSocial: manter os bytes exatamente como publicados (CRLF/BOM),
+# para que o SHA-256 continue igual ao do pacote oficial. Ver README.md.
+*.xsd -text

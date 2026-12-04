@@ -19,6 +19,8 @@ use App\Http\Controllers\Api\CompanyTeamController;
 use App\Http\Controllers\Api\TeamImportController;
 use App\Http\Controllers\Api\AsoOperationsController;
 use App\Http\Controllers\Api\AsoSpreadsheetImportController;
+use App\Http\Controllers\Api\AsoS2220DataController;
+use App\Http\Controllers\Api\EsocialReferenceController;
 use App\Models\Employee;
 use App\Models\EmploymentLink;
 
@@ -95,6 +97,14 @@ Route::prefix('v1')->group(function () {
         Route::get('/aso-monitoring', [AsoOperationsController::class, 'report']);
         Route::get('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos', [AsoOperationsController::class, 'index']);
         Route::post('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos', [AsoOperationsController::class, 'store']);
+
+        // S-2220 (PR 2): dados complementares do ASO e prontidão. Sem transmissão.
+        Route::get('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/{aso}/s2220',
+            [AsoS2220DataController::class, 'show']);
+        Route::put('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/{aso}/s2220',
+            [AsoS2220DataController::class, 'update']);
+        Route::get('/esocial/procedures', [EsocialReferenceController::class, 'procedures']);
+        Route::get('/esocial/worker-categories', [EsocialReferenceController::class, 'workerCategories']);
         Route::post(
             '/managed-companies/{managed_company}/team-imports/{team_import_batch}/corrections',
             [TeamImportController::class, 'corrections']
