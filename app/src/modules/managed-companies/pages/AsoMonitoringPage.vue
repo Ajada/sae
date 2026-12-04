@@ -64,7 +64,7 @@ onMounted(load)
       description="Acompanhe as empresas e concentre as ações de gestão antes de abrir a equipe.">
       <template #actions><BaseButton variant="secondary" :disabled="loading" @click="load">Atualizar</BaseButton></template>
     </PageHeader>
-    <p v-if="error" role="alert" class="mb-4 rounded-lg border border-red-400 p-3 text-sm text-red-500">{{ error }}</p>
+    <p v-if="error" role="alert" class="mb-4 rounded-lg border border-app-danger/40 bg-app-danger/10 p-3 text-sm text-app-danger">{{ error }}</p>
     <ContentCard>
       <p v-if="loading" class="py-8 text-sm text-app-muted" role="status">Atualizando os indicadores...</p>
       <template v-else-if="report">

@@ -30,6 +30,16 @@ return [
 
     'disks' => [
 
+        // Certificados digitais (PR 3): somente conteúdo CIFRADO; nunca servido pela web.
+        'certificates' => [
+            'driver' => 'local',
+            'root' => env('CERTIFICATES_STORAGE_ROOT', storage_path('app/certificates')),
+            'visibility' => 'private',
+            'serve' => false,
+            'throw' => true,
+            'report' => false,
+        ],
+
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),

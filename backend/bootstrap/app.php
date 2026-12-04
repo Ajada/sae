@@ -22,5 +22,6 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // PR 3: nunca reapresentar/flashar a senha do certificado em respostas de erro.
+        $exceptions->dontFlash(['certificate_password']);
     })->create();

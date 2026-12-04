@@ -11,7 +11,7 @@ defineProps({
 
 <template>
   <div class="flex min-w-0 items-center gap-3">
-    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-app-primary text-lg font-black text-white shadow-lg shadow-app-primary/20">
+    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-app-primary text-lg font-black text-app-on-primary shadow-lg shadow-app-primary/20">
       X
     </div>
 

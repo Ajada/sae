@@ -10,7 +10,7 @@ const selected = computed({ get: () => props.modelValue, set: value => emit('upd
     <button v-for="option in options" :key="option.value" type="button"
       :aria-pressed="selected === option.value" :class="[
         'rounded-md px-3 py-2 text-sm transition-colors',
-        selected === option.value ? 'bg-app-surface font-semibold text-app-text ring-1 ring-app-border' : 'text-app-muted hover:text-app-text'
+        selected === option.value ? 'bg-app-primary-soft font-semibold text-app-primary ring-1 ring-app-primary/30' : 'text-app-muted hover:bg-app-surface-sunken hover:text-app-text'
       ]" @click="selected = option.value">
       {{ option.label }}
     </button>

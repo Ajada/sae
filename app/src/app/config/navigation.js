@@ -7,6 +7,7 @@ import {
   PhGearSix,
   PhHouse,
   PhKey,
+  PhShieldCheck,
 } from '@phosphor-icons/vue'
 
 export const navigation = [
@@ -52,6 +53,11 @@ export const navigation = [
   {
     label: 'Administração',
     items: [
+      {
+        label: 'Certificados',
+        name: 'credentials',
+        icon: PhShieldCheck,
+      },
       {
         label: 'Provedores',
         name: 'providers.index',

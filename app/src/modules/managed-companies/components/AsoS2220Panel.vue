@@ -292,7 +292,7 @@ onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(noticeTimer) })
 .s2220-exam.has-error { border-color:rgb(var(--color-warning) / .6); }
 .s2220-button { display:inline-flex; align-items:center; gap:.35rem; padding:.5rem .75rem; min-height:2.5rem; border:1px solid rgb(var(--color-border)); border-radius:.65rem; background:rgb(var(--color-surface)); color:rgb(var(--color-text)); font-size:.78rem; font-weight:700; white-space:nowrap; }
 .s2220-button:hover:not(:disabled) { border-color:rgb(var(--color-primary)); color:rgb(var(--color-primary)); }
-.s2220-button.primary { background:rgb(var(--color-primary)); color:rgb(var(--color-bg)); border-color:rgb(var(--color-primary)); }
+.s2220-button.primary { background:rgb(var(--color-primary)); color:rgb(var(--color-on-primary)); border-color:rgb(var(--color-primary)); }
 .s2220-button:disabled { opacity:.5; cursor:not-allowed; }
 .s2220-actions { position:sticky; bottom:0; margin:0 -1.25rem -1.25rem; padding:.75rem 1.25rem; display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; border-top:1px solid rgb(var(--color-border)); background:rgb(var(--color-surface)); }
 @media(min-width:640px){ .s2220-actions { margin:0 -1.75rem -1.25rem; padding:.75rem 1.75rem; } }

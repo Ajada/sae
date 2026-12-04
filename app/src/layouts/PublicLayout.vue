@@ -16,7 +16,7 @@ import AppLogo from '@/shared/components/logo/AppLogo.vue'
 
           <RouterLink
             :to="{ name: 'login' }"
-            class="rounded-xl bg-app-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-app-primary/90"
+            class="rounded-xl bg-app-primary px-4 py-2 text-sm font-semibold text-app-on-primary transition hover:bg-app-primary-strong"
           >
             Entrar
           </RouterLink>

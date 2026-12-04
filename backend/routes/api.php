@@ -21,6 +21,8 @@ use App\Http\Controllers\Api\AsoOperationsController;
 use App\Http\Controllers\Api\AsoSpreadsheetImportController;
 use App\Http\Controllers\Api\AsoS2220DataController;
 use App\Http\Controllers\Api\EsocialReferenceController;
+use App\Http\Controllers\Api\DigitalCertificateController;
+use App\Http\Controllers\Api\TransmissionAuthorizationController;
 use App\Models\Employee;
 use App\Models\EmploymentLink;
 
@@ -105,6 +107,18 @@ Route::prefix('v1')->group(function () {
             [AsoS2220DataController::class, 'update']);
         Route::get('/esocial/procedures', [EsocialReferenceController::class, 'procedures']);
         Route::get('/esocial/worker-categories', [EsocialReferenceController::class, 'workerCategories']);
+
+        // PR 3: certificados digitais e autorizações de transmissão (sem assinatura/transmissão).
+        Route::get('/certificates', [DigitalCertificateController::class, 'index']);
+        Route::post('/certificates', [DigitalCertificateController::class, 'store']);
+        Route::get('/certificates/{certificate}', [DigitalCertificateController::class, 'show']);
+        Route::post('/certificates/{certificate}/replace', [DigitalCertificateController::class, 'replace']);
+        Route::post('/certificates/{certificate}/revoke', [DigitalCertificateController::class, 'revoke']);
+        Route::get('/transmission-authorizations', [TransmissionAuthorizationController::class, 'index']);
+        Route::post('/transmission-authorizations', [TransmissionAuthorizationController::class, 'store']);
+        Route::post('/transmission-authorizations/{authorization}/validate', [TransmissionAuthorizationController::class, 'validateAuthorization']);
+        Route::post('/transmission-authorizations/{authorization}/revoke', [TransmissionAuthorizationController::class, 'revoke']);
+        Route::get('/transmission-credentials/overview', [TransmissionAuthorizationController::class, 'overview']);
         Route::post(
             '/managed-companies/{managed_company}/team-imports/{team_import_batch}/corrections',
             [TeamImportController::class, 'corrections']

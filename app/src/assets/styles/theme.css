@@ -1,26 +1,48 @@
+/*
+ * Tokens de cor do S.A.E (canais RGB, usados como rgb(var(--token)) ou rgb(var(--token) / alfa)).
+ * Regra: todo componente usa tokens; nenhuma cor fixa que só funcione em um tema.
+ * --color-on-*: cor de TEXTO/ÍCONE sobre um fundo sólido daquela cor (garante contraste nos dois temas).
+ */
 :root {
-  --color-bg: 255 255 255;
-  --color-surface: 247 250 252;
+  --color-bg: 244 247 251;
+  --color-surface: 255 255 255;
   --color-surface-strong: 255 255 255;
+  --color-surface-sunken: 236 242 247;
   --color-text: 20 38 57;
-  --color-muted: 101 118 135;
-  --color-border: 219 230 237;
+  --color-muted: 92 109 126;
+  --color-border: 214 225 234;
+  --color-border-strong: 186 201 214;
   --color-primary: 12 111 171;
+  --color-primary-strong: 9 89 138;
   --color-primary-soft: 228 243 250;
-  --color-danger: 201 47 63;
-  --color-success: 21 145 102;
-  --color-warning: 171 111 17;
+  --color-on-primary: 255 255 255;
+  --color-danger: 190 38 55;
+  --color-on-danger: 255 255 255;
+  --color-success: 14 110 77;
+  --color-warning: 133 82 6;
+  --color-focus: 12 111 171;
+  --shadow-color: 15 23 42;
+  color-scheme: light;
 }
+
 .dark {
-  --color-bg: 15 23 33;
-  --color-surface: 21 32 45;
-  --color-surface-strong: 32 46 62;
-  --color-text: 238 245 250;
-  --color-muted: 163 180 195;
-  --color-border: 59 76 95;
+  --color-bg: 11 18 27;
+  --color-surface: 18 28 40;
+  --color-surface-strong: 27 40 55;
+  --color-surface-sunken: 14 22 32;
+  --color-text: 236 243 249;
+  --color-muted: 160 178 194;
+  --color-border: 48 65 84;
+  --color-border-strong: 72 92 114;
   --color-primary: 98 191 236;
+  --color-primary-strong: 140 210 243;
   --color-primary-soft: 23 65 88;
+  --color-on-primary: 6 22 34;
   --color-danger: 255 125 136;
+  --color-on-danger: 40 6 10;
   --color-success: 90 222 171;
   --color-warning: 251 205 111;
+  --color-focus: 140 210 243;
+  --shadow-color: 0 0 0;
+  color-scheme: dark;
 }

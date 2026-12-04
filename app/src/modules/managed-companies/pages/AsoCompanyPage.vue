@@ -272,7 +272,7 @@ watch(companyUuid,() => {drawerOpen.value=false;drawerView.value='list';selected
 .sae-aso-table tbody tr:hover {background:rgb(var(--color-primary-soft) / .25);}
 .sae-aso-button {display:inline-flex;align-items:center;justify-content:center;gap:.4rem;padding:.53rem .8rem;white-space:nowrap;border:1px solid rgb(var(--color-border));border-radius:.7rem;background:rgb(var(--color-surface));color:rgb(var(--color-text));font-size:.78rem;font-weight:700;}
 .sae-aso-button:hover:not(:disabled) {border-color:rgb(var(--color-primary));color:rgb(var(--color-primary));}
-.sae-aso-button.primary {background:rgb(var(--color-primary));color:rgb(var(--color-bg));border-color:rgb(var(--color-primary));}
+.sae-aso-button.primary {background:rgb(var(--color-primary));color:rgb(var(--color-on-primary));border-color:rgb(var(--color-primary));}
 .sae-aso-button:disabled {opacity:.5;cursor:not-allowed;}
 .sae-aso-status {display:inline-flex;border-radius:100px;padding:.25rem .55rem;font-size:.7rem;font-weight:700;border:1px solid rgb(var(--color-border));}
 .sae-aso-status.ok {color:rgb(var(--color-success));background:rgb(var(--color-success) / .10);border-color:rgb(var(--color-success) / .22);}

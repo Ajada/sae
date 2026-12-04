@@ -63,12 +63,15 @@ const inputId = computed(() => props.id || `input-${Math.random().toString(36).s
       :placeholder="placeholder"
       :disabled="disabled"
       :autocomplete="autocomplete"
-      class="h-11 w-full rounded-xl border border-app-border bg-app-surface-strong px-4 text-sm text-app-text outline-none transition placeholder:text-app-muted/70 focus:border-app-primary focus:ring-4 focus:ring-app-primary/10 disabled:cursor-not-allowed disabled:opacity-60"
+      :aria-invalid="error ? 'true' : undefined"
+      :aria-describedby="error ? `${inputId}-error` : undefined"
+      class="h-11 w-full rounded-xl border border-app-border-strong bg-app-surface-strong px-4 text-base text-app-text outline-none transition placeholder:text-app-muted/70 focus:border-app-primary focus:ring-4 focus:ring-app-primary/15 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
       :class="error ? 'border-app-danger focus:border-app-danger focus:ring-app-danger/10' : ''"
     >
 
     <p
       v-if="error"
+      :id="`${inputId}-error`"
       class="text-sm text-app-danger"
     >
       {{ error }}
