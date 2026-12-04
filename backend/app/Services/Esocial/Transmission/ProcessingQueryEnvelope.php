@@ -156,8 +156,8 @@ final class ProcessingQueryEnvelope
             'receipt' => $text('e:recibo/e:nrRecibo'),
             'processedAt' => $text('e:processamento/e:dhProcessamento'),
             'occurrences' => $this->occurrences($xp, $xp->query('e:processamento/e:ocorrencias/e:ocorrencia', $evt), 'e'),
-            // PR 7: assinatura do retorno (valid | missing | invalid | unsupported_algorithm)
-            'signature' => $this->signatures->inspect($doc),
+            // PR 8: integridade e confiança do signatário (ReturnSignatureResult), Id esperado = Id do evento no lote
+            'signature' => $this->signatures->inspect($doc, $id),
         ];
     }
 

@@ -34,7 +34,7 @@ class EsocialStatusQuery extends Model
         'protocol', 'protocol_fictitious', 'outcome', 'http_status', 'lote_response_code', 'lote_response_description',
         'estimated_seconds', 'event_response_code', 'event_response_description', 'receipt_number', 'duplicate_receipt',
         'processed_at', 'occurrences', 'error_code', 'applied', 'event_status_after', 'duration_ms', 'started_at',
-        'finished_at', 'requested_by', 'system_process', 'return_signature',
+        'finished_at', 'requested_by', 'system_process', 'return_signature', 'return_trust',
     ];
 
     protected $hidden = ['id', 'company_id', 'esocial_event_id', 'requested_by', 'occurrences'];
@@ -61,6 +61,7 @@ class EsocialStatusQuery extends Model
             'initiated_by' => $this->system_process ? 'system' : ($this->requested_by ? 'user' : null),
             'system_process' => $this->system_process,
             'return_signature' => $this->return_signature,
+            'return_trust' => $this->return_trust,
             'simulated' => $this->simulated,
             'dry_run' => $this->dry_run,
             'protocol' => $this->protocol,
@@ -76,7 +77,7 @@ class EsocialStatusQuery extends Model
             'receipt_number' => $this->receipt_number,
             // Recibo oficial: rede real, retorno do eSocial, aceito e com assinatura do retorno conferida.
             'receipt_official' => ! $this->simulated && $this->receipt_number !== null && $this->outcome === 'accepted'
-                && $this->http_status !== null && in_array($this->return_signature, ['valid', 'not_required'], true),
+                && $this->http_status !== null && $this->return_signature === 'valid' && $this->return_trust === 'trusted',
             'duplicate_receipt' => $this->duplicate_receipt,
             'processed_at' => $this->processed_at?->toIso8601String(),
             'occurrences' => $this->occurrences ?? [],

@@ -41,6 +41,10 @@ final class S2220SigningService
     /** Uso interno (base para a transmissão futura). Lança S2220SigningException em qualquer impedimento. */
     public function sign(Aso $aso): SignedS2220Event
     {
+        // PR 8: ASO cancelado nunca gera evento (nem conferência de assinatura).
+        if ($aso->trashed()) {
+            throw new S2220SigningException('aso_cancelled', 'O ASO foi cancelado: nenhum evento pode ser gerado.');
+        }
         $aso->loadMissing(['managedCompany', 'employmentLink']);
         $company = $aso->managedCompany;
 

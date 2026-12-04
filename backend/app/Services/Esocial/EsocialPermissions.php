@@ -20,6 +20,7 @@ final class EsocialPermissions
     public const TRANSMIT = 'transmit';
     public const QUERY_OFFICIAL = 'query_official';
     public const CANCEL_ASO = 'cancel_aso';
+    public const HOMOLOGATION_ADMIN = 'homologation_admin';
 
     /** Ações que um processo interno pode, em tese, receber (nunca preparar nem cancelar). */
     private const SYSTEM_ABILITIES = [self::TRANSMIT, self::QUERY_OFFICIAL];
@@ -36,7 +37,9 @@ final class EsocialPermissions
         if ($ability === self::VIEW) {
             return true;
         }
-        $roles = (array) config('esocial.permissions.'.$ability, []);
+        $roles = $ability === self::HOMOLOGATION_ADMIN
+            ? (array) config('esocial.homologation_admin_roles', [])
+            : (array) config('esocial.permissions.'.$ability, []);
         if ($roles === []) {
             return false;
         }
@@ -66,6 +69,7 @@ final class EsocialPermissions
             'transmit' => $this->allows($userId, $companyId, self::TRANSMIT),
             'query_official' => $this->allows($userId, $companyId, self::QUERY_OFFICIAL),
             'cancel_aso' => $this->allows($userId, $companyId, self::CANCEL_ASO),
+            'homologation_admin' => $this->allows($userId, $companyId, self::HOMOLOGATION_ADMIN),
         ];
     }
 }

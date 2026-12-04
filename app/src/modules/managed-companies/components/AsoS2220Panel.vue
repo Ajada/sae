@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { PhArrowLeft, PhPlus, PhTrash, PhCheckCircle, PhWarningCircle, PhProhibit, PhCaretDown } from '@phosphor-icons/vue'
 import ConfirmDialog from '@/shared/components/overlay/ConfirmDialog.vue'
 import EsocialOperationHistory from './EsocialOperationHistory.vue'
+import HomologationReadinessPanel from './HomologationReadinessPanel.vue'
 import LoadingSpinner from '@/shared/components/feedback/LoadingSpinner.vue'
 import S2220ReadinessBadge from './S2220ReadinessBadge.vue'
 import { asoS2220Service, esocialReferenceService } from '../services/asoOperations.service'
@@ -435,6 +436,9 @@ onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(noticeTimer) })
               </div>
             </div>
           </div>
+
+          <!-- PR 8: diagnóstico administrativo de prontidão para homologação (somente leitura) -->
+          <HomologationReadinessPanel v-if="tracking?.permissions?.homologation_admin" :company-uuid="companyUuid" :link-uuid="linkUuid" :aso-uuid="aso.uuid" />
 
           <!-- Histórico de tentativas e consultas (PR 7: linhas compactas com detalhes expansíveis) -->
           <EsocialOperationHistory :items="history" />

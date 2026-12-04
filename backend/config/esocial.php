@@ -109,8 +109,16 @@ return [
         'batch_size' => 50,               // eventos por execução
     ],
 
-    // PR 7: retornos oficiais. Exigir assinatura válida no retorno de evento aceito vindo da rede.
+    // PR 8: confiança nos retornos oficiais (Manual v1.16, 8.6 e 9.10). NÃO há opção para dispensar a conferência:
+    // aqui só se informa o MATERIAL de confiança. Sem ele, nenhum aceite vindo da rede é tratado como oficial.
+    //  - trust_bundle: PEM com a raiz ICP-Brasil e as ACs intermediárias, obtidos de fonte oficial (ITI/acraiz);
+    //  - signer_cnpjs: CNPJ(s) do titular do certificado que assina os retornos, confirmados em fonte oficial
+    //    (o Manual não os informa).
     'returns' => [
-        'require_signature' => true,
+        'trust_bundle' => env('ESOCIAL_RETURN_TRUST_BUNDLE'),
+        'signer_cnpjs' => env('ESOCIAL_RETURN_SIGNER_CNPJS', ''),
     ],
+
+    // PR 8: quem pode ver o diagnóstico de homologação e registrar declarações de S-1000/S-2200.
+    'homologation_admin_roles' => ['owner', 'admin'],
 ];

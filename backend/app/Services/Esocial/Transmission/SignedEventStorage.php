@@ -80,7 +80,13 @@ final class SignedEventStorage
     {
         $disk = $this->disk();
         $limit = now()->subMinutes(max(5, $olderThanMinutes))->getTimestamp();
-        $candidates = array_values(array_filter($disk->allFiles(), fn (string $p) => str_ends_with($p, '.xml.enc') && $disk->lastModified($p) < $limit));
+        $candidates = array_values(array_filter($disk->allFiles(), function (string $p) use ($disk, $limit) {
+            try {
+                return str_ends_with($p, '.xml.enc') && $disk->lastModified($p) < $limit;
+            } catch (Throwable) {
+                return false; // removido entre a listagem e a leitura
+            }
+        }));
         $referenced = [];
         foreach (array_chunk($candidates, 500) as $chunk) {
             $referenced = array_merge($referenced, EsocialEvent::whereIn('xml_path', $chunk)->pluck('xml_path')->all());
@@ -89,13 +95,38 @@ final class SignedEventStorage
         return array_values(array_diff($candidates, $referenced));
     }
 
-    public function discard(string $path): void
+    public const REMOVED = 'removed';       // apagado e confirmado ausente
+    public const ABSENT = 'absent';         // já não existia (idempotente)
+    public const FAILED = 'failed';         // exclusão falhou: arquivo continua no disco
+    public const REFERENCED = 'referenced'; // pertence a um evento registrado: NUNCA é apagado
+
+    /**
+     * PR 8: descarte com resultado verificável. Confere o retorno booleano E a ausência final do arquivo; um
+     * arquivo referenciado por qualquer evento (inclusive substituído/invalidado) nunca é apagado por aqui.
+     */
+    public function discard(string $path): string
     {
+        if (EsocialEvent::where('xml_path', $path)->exists()) {
+            return self::REFERENCED;
+        }
+        $disk = $this->disk();
         try {
-            $this->disk()->delete($path);
+            if (! $disk->exists($path)) {
+                return self::ABSENT;
+            }
+            $deleted = $disk->delete($path);
+            $stillThere = $disk->exists($path);
         } catch (Throwable $e) {
             Log::warning('esocial_event.orphan_file', ['file' => basename($path), 'error' => class_basename($e)]);
+
+            return self::FAILED;
         }
+        if (! $stillThere) {
+            return $deleted === true ? self::REMOVED : self::ABSENT; // false + ausente = removido por outro processo
+        }
+        Log::warning('esocial_event.orphan_file', ['file' => basename($path), 'error' => 'delete_returned_false']);
+
+        return self::FAILED;
     }
 
     private function disk(): Filesystem

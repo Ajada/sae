@@ -243,11 +243,13 @@ class S2220OperationControlTest extends TestCase
 
         $this->event->forceFill(['reconciliation_status' => null])->save();
         $q = $this->queries()->query($this->event->fresh(), $this->operator(), $this->externalQueryTransport('signed'));
+        // PR 8: assinatura íntegra, mas sem material de confiança configurado => NÃO é oficial (bloqueio operacional).
         $e = $this->event->fresh();
-        $this->assertSame(['accepted', 'valid', 'esocial_response'], [$q->outcome, $q->return_signature, $q->toPublicArray()['origin']]);
-        $this->assertTrue($q->toPublicArray()['receipt_official'], 'Recibo oficial somente com retorno real e assinatura conferida.');
-        $this->assertSame([EsocialEvent::ACCEPTED, 'official', 'accepted'], [$e->status, $e->result_source, $e->toPublicArray()['official_validation']]);
-        $this->assertNull($e->next_query_at, 'Aceito não é mais consultado.');
+        $this->assertSame(['invalid_response', 'valid', 'no_trust_material', 'return_trust_no_trust_material'],
+            [$q->outcome, $q->return_signature, $q->return_trust, $q->error_code]);
+        $this->assertFalse($q->toPublicArray()['receipt_official']);
+        $this->assertSame([EsocialEvent::RECEIVED, 'return_trust_material_missing'], [$e->status, $e->reconciliation_reason]);
+        // Aceite com cadeia e identidade confiáveis: S2220ReturnTrustTest.
     }
 
     // ------------------------------------------------------------ agenda de consultas

@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\AsoS2220DataController;
 use App\Http\Controllers\Api\EsocialReferenceController;
 use App\Http\Controllers\Api\EsocialEventController;
 use App\Http\Controllers\Api\AsoCancellationController;
+use App\Http\Controllers\Api\HomologationReadinessController;
 use App\Http\Controllers\Api\DigitalCertificateController;
 use App\Http\Controllers\Api\TransmissionAuthorizationController;
 use App\Models\Employee;
@@ -131,6 +132,13 @@ Route::prefix('v1')->group(function () {
             [EsocialEventController::class, 'transmissionCheck'])->middleware('throttle:30,1');
         Route::post('/managed-companies/{managedCompany}/employment-links/{employmentLink}/asos/{aso}/s2220/events/{event}/transmit',
             [EsocialEventController::class, 'transmit'])->middleware('throttle:10,1');
+        // PR 8: diagnóstico de prontidão para homologação (somente leitura) e declarações S-1000/S-2200 (não verificadas).
+        Route::get('/managed-companies/{managedCompany}/esocial/homologation-readiness', [HomologationReadinessController::class, 'show'])
+            ->middleware('throttle:20,1');
+        Route::post('/managed-companies/{managedCompany}/esocial/homologation-declarations', [HomologationReadinessController::class, 'declare'])
+            ->middleware('throttle:10,1');
+        Route::post('/managed-companies/{managedCompany}/esocial/homologation-declarations/{declaration}/withdraw', [HomologationReadinessController::class, 'withdraw'])
+            ->middleware('throttle:10,1');
         Route::get('/esocial/procedures', [EsocialReferenceController::class, 'procedures']);
         Route::get('/esocial/worker-categories', [EsocialReferenceController::class, 'workerCategories']);
 

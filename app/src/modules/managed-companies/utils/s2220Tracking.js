@@ -55,7 +55,11 @@ const ERROR_TEXT = {
   content_diverged: 'Dados do ASO mudaram após a preparação', signature_invalid: 'Assinatura não conferiu',
   xml_unreadable: 'XML guardado ilegível ou alterado', lote_invalid: 'Lote fora do XSD oficial',
   no_transmitter_certificate: 'Sem certificado do transmissor', return_signature_missing: 'Retorno sem assinatura',
-  return_signature_invalid: 'Assinatura do retorno inválida', lote_not_found_or_expired: 'Lote não localizado ou fora do prazo de 30 dias',
+  return_signature_invalid: 'Assinatura do retorno inválida', return_signature_unsafe_structure: 'Assinatura do retorno com estrutura insegura',
+  return_signature_unsupported_algorithm: 'Algoritmo de assinatura do retorno não aceito',
+  return_trust_no_trust_material: 'Sem material de confiança configurado: aceite não confirmado como oficial',
+  return_trust_untrusted_chain: 'Assinante do retorno fora da cadeia confiável', return_trust_signer_identity_mismatch: 'Assinante do retorno não é o signatário oficial esperado',
+  return_trust_signer_not_end_entity: 'Retorno assinado por certificado de AC', return_trust_signer_expired: 'Certificado do assinante fora da validade', lote_not_found_or_expired: 'Lote não localizado ou fora do prazo de 30 dias',
   query_rejected: 'Consulta recusada pelo eSocial', event_not_in_return: 'Evento ausente no retorno do lote',
   accepted_without_receipt: 'Aceito sem recibo (inconsistente)', return_does_not_match_event: 'Retorno de outro lote/empregador',
   malformed: 'Resposta não é XML', retorno_xsd: 'Resposta fora do XSD oficial', simulated_timeout: 'Tempo esgotado (simulado)',
@@ -94,7 +98,7 @@ export function buildHistory(event) {
     protocol: q.protocol ?? null, fictitiousProtocol: !!q.protocol_fictitious,
     occurrences: q.occurrences ?? [], when: q.started_at, finishedAt: q.finished_at ?? null,
     process: q.system_process ?? null, signature: q.return_signature ?? null, estimatedSeconds: q.estimated_seconds ?? null,
-    processedAt: q.processed_at ?? null, duplicate: !!q.duplicate_receipt,
+    processedAt: q.processed_at ?? null, duplicate: !!q.duplicate_receipt, trust: q.return_trust ?? null,
   }))
   return [...attempts, ...queries].sort((x, y) => String(y.when ?? '').localeCompare(String(x.when ?? '')) || y.number - x.number)
 }

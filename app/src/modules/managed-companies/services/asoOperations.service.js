@@ -39,6 +39,16 @@ export const asoS2220Service = (companyUuid, linkUuid, asoUuid) => {
   }
 }
 
+// PR 8: diagnóstico de prontidão para homologação (somente leitura) e declarações NÃO verificadas.
+export const homologationService = companyUuid => {
+  const base = `/api/v1/managed-companies/${companyUuid}/esocial`
+  return {
+    async readiness(asoUuid) { const { data } = await api.get(`${base}/homologation-readiness`, { params: asoUuid ? { aso: asoUuid } : {} }); return data },
+    async declare(kind, employmentLinkUuid, note) { const { data } = await api.post(`${base}/homologation-declarations`, { kind, employment_link_uuid: employmentLinkUuid ?? null, note: note || null, confirm: true }); return data },
+    async withdraw(uuid) { const { data } = await api.post(`${base}/homologation-declarations/${uuid}/withdraw`); return data },
+  }
+}
+
 // Tabelas oficiais do eSocial (Tabela 27 e Tabela 01).
 export const esocialReferenceService = {
   async procedures(params) { const { data } = await api.get('/api/v1/esocial/procedures', { params }); return data?.data ?? [] },

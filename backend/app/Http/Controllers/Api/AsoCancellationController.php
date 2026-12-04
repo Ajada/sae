@@ -57,19 +57,21 @@ class AsoCancellationController extends Controller
         ]);
     }
 
-    public function index(ManagedCompany $managedCompany, EmploymentLink $employmentLink)
+    public function index(ManagedCompany $managedCompany, EmploymentLink $employmentLink, EsocialPermissions $permissions)
     {
         $tenant = $this->scope($managedCompany, $employmentLink);
+        // PR 8: a justificativa (texto livre, pode conter dado clínico) só é exibida a quem pode cancelar ASOs.
+        $canSeeReason = $permissions->allows(auth()->id(), $tenant, EsocialPermissions::CANCEL_ASO);
         $rows = Aso::onlyTrashed()->with('cancelledBy:id,name')->where('company_id', $tenant)
             ->where('employment_link_id', $employmentLink->id)->orderByDesc('cancelled_at')->limit(200)->get();
 
-        return response()->json(['data' => $rows->map(fn (Aso $a) => [
+        return response()->json(['reason_visible' => $canSeeReason, 'data' => $rows->map(fn (Aso $a) => [
             'uuid' => $a->uuid,
             'exam_type' => $a->exam_type,
             'performed_at' => $a->performed_at?->toDateString(),
             'cancelled_at' => $a->cancelled_at?->toIso8601String(),
             'cancelled_by' => $a->cancelledBy?->name,
-            'reason' => $a->cancellation_reason,
+            'reason' => $canSeeReason ? $a->cancellation_reason : null,
             'previous_next_due_at' => $a->cancellation_snapshot['previous']['next_due_at'] ?? null,
             'portal_declaration_acknowledged' => (bool) ($a->cancellation_snapshot['portal_declaration_acknowledged'] ?? false),
             'events' => array_map(fn ($e) => ['event_id' => $e['event_id'], 'status_before' => $e['status_before'], 'status_after' => $e['status_after']],

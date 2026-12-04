@@ -289,7 +289,7 @@ watch(companyUuid,() => {drawerOpen.value=false;drawerView.value='list';selected
                     <li v-for="c in cancelledList" :key="c.uuid" class="rounded-lg border border-app-border bg-app-surface p-2">
                       <p class="font-bold text-app-text">{{ examName(c.exam_type) }} de {{ dateLabel(c.performed_at) }} <span class="font-normal text-app-danger">· cancelado</span></p>
                       <p class="text-app-muted">Em {{ dateTimeLabel(c.cancelled_at) }} por {{ c.cancelled_by || 'usuário removido' }}</p>
-                      <p class="mt-1 break-words text-app-text">Justificativa: {{ c.reason }}</p>
+                      <p class="mt-1 break-words text-app-text">Justificativa: <span v-if="c.reason">{{ c.reason }}</span><span v-else class="text-app-muted">visível apenas aos responsáveis pela conta</span></p>
                       <p v-if="c.portal_declaration_acknowledged" class="mt-1 text-app-warning">Havia declaração de lançamento no portal: o cancelamento no S.A.E não exclui evento oficial.</p>
                       <p v-if="c.events.length" class="mt-1 text-app-muted">Eventos: <span v-for="e in c.events" :key="e.event_id" class="mr-2 break-all">{{ e.event_id }} ({{ e.status_before }} → {{ e.status_after }})</span></p>
                     </li>

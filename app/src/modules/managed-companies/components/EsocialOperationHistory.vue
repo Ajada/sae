@@ -54,7 +54,8 @@ async function copy(text, label) {
             <div v-if="h.httpStatus"><dt>HTTP</dt><dd class="font-mono">{{ h.httpStatus }}</dd></div>
             <div v-if="h.estimatedSeconds"><dt>Tempo estimado de conclusão</dt><dd>{{ h.estimatedSeconds }} s</dd></div>
             <div v-if="h.processedAt"><dt>Processado pelo eSocial</dt><dd>{{ when(h.processedAt) }}</dd></div>
-            <div v-if="h.signature"><dt>Assinatura do retorno</dt><dd>{{ { valid: 'Válida (cadeia ICP-Brasil não verificada)', missing: 'Ausente', invalid: 'Inválida', not_checked_simulated: 'Não aplicável (simulação)', not_required: 'Não exigida' }[h.signature] ?? h.signature }}</dd></div>
+            <div v-if="h.signature"><dt>Integridade da assinatura do retorno</dt><dd>{{ { valid: 'Íntegra', missing: 'Ausente', invalid: 'Inválida', unsafe_structure: 'Estrutura insegura', unsupported_algorithm: 'Algoritmo não aceito', not_checked_simulated: 'Não aplicável (simulação)' }[h.signature] ?? h.signature }}</dd></div>
+            <div v-if="h.trust"><dt>Confiança no signatário</dt><dd>{{ { trusted: 'Signatário oficial confirmado (cadeia e CNPJ)', no_trust_material: 'Sem material de confiança configurado', untrusted_chain: 'Cadeia não confiável', signer_identity_mismatch: 'Signatário diferente do esperado', signer_not_end_entity: 'Certificado de AC', signer_key_usage: 'Uso de chave incompatível', signer_expired: 'Fora da validade', not_evaluated: 'Não avaliada (integridade falhou)', not_checked_simulated: 'Não aplicável (simulação)' }[h.trust] ?? h.trust }}</dd></div>
             <div v-if="h.duplicate" class="sm:col-span-2"><dt>Observação</dt><dd>Evento já recebido antes: recibo original devolvido (evtDupl).</dd></div>
             <div v-if="h.process"><dt>Iniciado por</dt><dd class="font-mono">{{ h.process }}</dd></div>
             <div><dt>Início / fim</dt><dd>{{ when(h.when) }} → {{ when(h.finishedAt) }}</dd></div>

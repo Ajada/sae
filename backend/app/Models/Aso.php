@@ -34,7 +34,7 @@ class Aso extends Model
         'cancellation_snapshot' => 'array'];
 
     /** Dados do cancelamento nunca saem pelas listagens comuns. */
-    protected $hidden = ['cancelled_by', 'cancellation_snapshot'];
+    protected $hidden = ['cancelled_by', 'cancellation_reason', 'cancellation_snapshot'];
 
     protected static function booted(): void
     {

@@ -215,14 +215,18 @@ final class S2220ProcessingQueryService
                     intervention: 'accepted_without_receipt');
             }
 
-            // PR 7: retorno de evento aceito vindo da REDE precisa de assinatura XMLDSig válida (cadeia ICP-Brasil ainda não validada).
-            $signature = $transport->isExternal()
-                ? ($ev['signature'] === 'valid' || config('esocial.returns.require_signature', true) ? $ev['signature'] : 'not_required')
-                : 'not_checked_simulated';
-            $base['return_signature'] = $signature;
-            if ($transport->isExternal() && ! in_array($signature, ['valid', 'not_required'], true)) {
-                return $this->finish($event, $query, $dryRun, 'invalid_response', $base + ['error_code' => 'return_signature_'.$signature],
-                    intervention: 'return_signature');
+            // PR 8: aceite vindo da REDE só é oficial com integridade VÁLIDA e signatário CONFIÁVEL (cadeia até a âncora
+            // configurada + CNPJ oficial esperado). Não há configuração que dispense essas verificações; sem material de
+            // confiança, o aceite fica bloqueado (intervenção) — nunca é presumido.
+            /** @var ReturnSignatureResult $sig */
+            $sig = $ev['signature'];
+            $base['return_signature'] = $transport->isExternal() ? $sig->integrity : 'not_checked_simulated';
+            $base['return_trust'] = $transport->isExternal() ? $sig->trust : 'not_checked_simulated';
+            if ($transport->isExternal() && ! $sig->isOfficial()) {
+                $error = $sig->integrity !== 'valid' ? 'return_signature_'.$sig->integrity : 'return_trust_'.$sig->trust;
+
+                return $this->finish($event, $query, $dryRun, 'invalid_response', $base + ['error_code' => $error],
+                    intervention: $sig->trust === 'no_trust_material' ? 'return_trust_material_missing' : 'return_signature');
             }
 
             return $this->finish($event, $query, $dryRun, 'accepted', $base + ['receipt_number' => mb_substr($ev['receipt'], 0, 60)], EsocialEvent::ACCEPTED);
